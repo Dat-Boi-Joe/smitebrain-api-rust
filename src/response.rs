@@ -159,7 +159,7 @@ pub(crate) fn rate_limit_policy(headers: &HeaderMap) -> Option<String> {
 }
 
 /// The `ETag` header, verbatim.
-fn etag(headers: &HeaderMap) -> Option<String> {
+pub(crate) fn etag(headers: &HeaderMap) -> Option<String> {
     headers
         .get(ETAG)
         .and_then(|value| value.to_str().ok())
@@ -167,7 +167,7 @@ fn etag(headers: &HeaderMap) -> Option<String> {
 }
 
 /// The freshness lifetime a `Cache-Control` header grants a private cache.
-fn cache_lifetime(headers: &HeaderMap) -> Option<Duration> {
+pub(crate) fn cache_lifetime(headers: &HeaderMap) -> Option<Duration> {
     let mut max_age = None;
     for value in headers.get_all(CACHE_CONTROL) {
         let Ok(value) = value.to_str() else { continue };

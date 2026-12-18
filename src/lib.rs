@@ -89,7 +89,10 @@ pub use counter_picks::{
     CounterPick, CounterPickList, CounterPickOpponent, CounterPickOptions, CounterPickOrder,
     CounterPickRecord, Opponents, OpponentsError,
 };
-pub use discovery::{ApiHome, HomeLinks, HomeOptions};
+pub use discovery::{
+    ApiCatalog, ApiCatalogEntry, ApiCatalogLink, ApiCatalogRequest, ApiCatalogResponse,
+    ApiCatalogRevalidated, ApiHome, ConditionalApiCatalogRequest, HomeLinks, HomeOptions,
+};
 pub use error::{
     ApiError, Error, ErrorCode, InvalidParam, InvalidParamReason, Suggestion, SuggestionType,
 };

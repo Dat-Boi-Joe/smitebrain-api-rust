@@ -129,6 +129,27 @@ impl Client {
         self.get("/", query)
     }
 
+    /// Fetch the API catalogue ([RFC 9727](https://www.rfc-editor.org/info/rfc9727)):
+    /// links to the API's description and documentation.
+    ///
+    /// The catalogue is not tied to a data release, so it cannot be pinned
+    /// and the result names no release. Add
+    /// [`if_none_match`](crate::ApiCatalogRequest::if_none_match) to
+    /// revalidate one you hold.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// let catalog = smitebrain_api::Client::new().api_catalog().await?;
+    /// for entry in &catalog.data.linkset {
+    ///     println!("{}: {} description links", entry.anchor, entry.service_desc.len());
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn api_catalog(&self) -> crate::ApiCatalogRequest {
+        crate::ApiCatalogRequest::new(self)
+    }
+
     /// Send a problem report to the API operators.
     ///
     /// The report is checked against the API's limits first; one that
