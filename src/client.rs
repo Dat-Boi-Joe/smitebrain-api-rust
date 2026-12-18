@@ -17,11 +17,11 @@ use crate::search::SearchMeta;
 use crate::stats::GodStatsMeta;
 use crate::trends::{PatchTrendsMeta, RankTrendsMeta};
 use crate::{
-    AspectStatsList, AspectStatsOptions, BulkGodDetailsOptions, BulkRecentBuildsOptions,
+    ApiHome, AspectStatsList, AspectStatsOptions, BulkGodDetailsOptions, BulkRecentBuildsOptions,
     CounterPickList, CounterPickOptions, Error, God, GodDetailsList, GodMatchups,
     GodMatchupsOptions, GodOptions, GodRankStats, GodRankStatsOptions, GodRecentBuilds,
     GodRecentBuildsOptions, GodStatsDetail, GodStatsDetailOptions, GodStatsList, GodStatsOptions,
-    GodsOptions, Item, ItemDetail, ItemOptions, ItemStatsDetail, ItemStatsDetailOptions,
+    GodsOptions, HomeOptions, Item, ItemDetail, ItemOptions, ItemStatsDetail, ItemStatsDetailOptions,
     ItemStatsList, ItemStatsOptions, ItemsOptions, LadderRank, Manifest, NameEntry, NamesOptions,
     Opponents, Patch, PatchTrends, PatchTrendsOptions, PatchesOptions, Rank, RankTrends,
     RankTrendsOptions, RanksOptions, RecentBuildsList, Request, Response, Role, SearchOptions,
@@ -101,6 +101,32 @@ impl Client {
     /// ```
     pub fn manifest(&self) -> Request<Manifest> {
         self.get("/v1", Vec::new())
+    }
+
+    /// Fetch the API home: the API's name and stability level, where to
+    /// start reading, and the links to its documentation and endpoints.
+    ///
+    /// The manifest is the better place to learn the current release; the
+    /// home is for finding documentation. Set [`HomeOptions::release`] to pin
+    /// the request to a release the manifest named.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::HomeOptions;
+    ///
+    /// let client = smitebrain_api::Client::new();
+    /// let home = client.home(HomeOptions::default()).await?;
+    /// println!("{} is {}, release {}", home.data.name, home.data.stability, home.release);
+    /// println!("OpenAPI document: {}", home.data.links.openapi);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn home(&self, options: HomeOptions) -> Request<ApiHome> {
+        let mut query = Vec::new();
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        self.get("/", query)
     }
 
     /// Fetch the full god catalogue in one call.

@@ -59,6 +59,7 @@
 mod aspect_stats;
 mod client;
 mod counter_picks;
+mod discovery;
 mod error;
 mod god;
 mod god_details;
@@ -87,6 +88,7 @@ pub use counter_picks::{
     CounterPick, CounterPickList, CounterPickOpponent, CounterPickOptions, CounterPickOrder,
     CounterPickRecord, Opponents, OpponentsError,
 };
+pub use discovery::{ApiHome, HomeLinks, HomeOptions};
 pub use error::{
     ApiError, Error, ErrorCode, InvalidParam, InvalidParamReason, Suggestion, SuggestionType,
 };
