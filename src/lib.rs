@@ -57,6 +57,7 @@ mod media;
 mod request;
 mod response;
 mod scope;
+mod search;
 mod stats;
 
 pub use client::{Client, ClientBuilder, DEFAULT_BASE_URL, DEFAULT_USER_AGENT};
@@ -85,6 +86,10 @@ pub use media::{ConditionalMediaRequest, Media, MediaRequest, MediaRevalidated};
 pub use request::{ConditionalRequest, Request};
 pub use response::{NotModified, Response, Revalidated};
 pub use scope::{Rank, Role, StatsWindow};
+pub use search::{
+    MatchedOn, NameEntry, NamesOptions, SearchMatch, SearchNote, SearchNoteCode, SearchOptions,
+    SearchResults, SearchType,
+};
 pub use stats::{
     GodRoleStats, GodStats, GodStatsList, GodStatsOptions, GodStatsSort, RowCount, StatAverages,
     StatsSample,
