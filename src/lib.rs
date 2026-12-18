@@ -44,7 +44,8 @@
 //!
 //! Nothing is retried unless you ask: [`ClientBuilder::retry`] takes a
 //! [`RetryPolicy`] that makes the client wait and send rate-limited and other
-//! retryable requests again, up to a maximum number of attempts.
+//! retryable requests again, up to a maximum number of attempts. A feedback
+//! report ([`Client::feedback`]) is never retried, so it cannot be filed twice.
 //!
 //! ```
 //! use smitebrain_api::{Client, RetryPolicy};
@@ -59,7 +60,9 @@
 mod aspect_stats;
 mod client;
 mod counter_picks;
+mod discovery;
 mod error;
+mod feedback;
 mod god;
 mod god_details;
 mod god_matchups;
@@ -87,8 +90,15 @@ pub use counter_picks::{
     CounterPick, CounterPickList, CounterPickOpponent, CounterPickOptions, CounterPickOrder,
     CounterPickRecord, Opponents, OpponentsError,
 };
+pub use discovery::{
+    ApiCatalog, ApiCatalogEntry, ApiCatalogLink, ApiCatalogRequest, ApiCatalogResponse,
+    ApiCatalogRevalidated, ApiHome, ConditionalApiCatalogRequest, HomeLinks, HomeOptions,
+};
 pub use error::{
     ApiError, Error, ErrorCode, InvalidParam, InvalidParamReason, Suggestion, SuggestionType,
+};
+pub use feedback::{
+    FeedbackCategory, FeedbackError, FeedbackField, FeedbackReceipt, FeedbackReport,
 };
 pub use god::{AttackRange, DamageType, God, GodStatus, GodsOptions, Resource};
 pub use god_details::{

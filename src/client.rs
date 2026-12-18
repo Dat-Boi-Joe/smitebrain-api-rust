@@ -17,15 +17,15 @@ use crate::search::SearchMeta;
 use crate::stats::GodStatsMeta;
 use crate::trends::{PatchTrendsMeta, RankTrendsMeta};
 use crate::{
-    AspectStatsList, AspectStatsOptions, BulkGodDetailsOptions, BulkRecentBuildsOptions,
-    CounterPickList, CounterPickOptions, Error, God, GodDetailsList, GodMatchups,
-    GodMatchupsOptions, GodOptions, GodRankStats, GodRankStatsOptions, GodRecentBuilds,
-    GodRecentBuildsOptions, GodStatsDetail, GodStatsDetailOptions, GodStatsList, GodStatsOptions,
-    GodsOptions, Item, ItemDetail, ItemOptions, ItemStatsDetail, ItemStatsDetailOptions,
-    ItemStatsList, ItemStatsOptions, ItemsOptions, LadderRank, Manifest, NameEntry, NamesOptions,
-    Opponents, Patch, PatchTrends, PatchTrendsOptions, PatchesOptions, Rank, RankTrends,
-    RankTrendsOptions, RanksOptions, RecentBuildsList, Request, Response, Role, SearchOptions,
-    SearchResults, SearchType,
+    ApiHome, AspectStatsList, AspectStatsOptions, BulkGodDetailsOptions, BulkRecentBuildsOptions,
+    CounterPickList, CounterPickOptions, Error, FeedbackReceipt, FeedbackReport, God,
+    GodDetailsList, GodMatchups, GodMatchupsOptions, GodOptions, GodRankStats, GodRankStatsOptions,
+    GodRecentBuilds, GodRecentBuildsOptions, GodStatsDetail, GodStatsDetailOptions, GodStatsList,
+    GodStatsOptions, GodsOptions, HomeOptions, Item, ItemDetail, ItemOptions, ItemStatsDetail,
+    ItemStatsDetailOptions, ItemStatsList, ItemStatsOptions, ItemsOptions, LadderRank, Manifest,
+    NameEntry, NamesOptions, Opponents, Patch, PatchTrends, PatchTrendsOptions, PatchesOptions,
+    Rank, RankTrends, RankTrendsOptions, RanksOptions, RecentBuildsList, Request, Response, Role,
+    SearchOptions, SearchResults, SearchType,
 };
 
 /// The production API, used unless [`ClientBuilder::base_url`] overrides it.
@@ -101,6 +101,105 @@ impl Client {
     /// ```
     pub fn manifest(&self) -> Request<Manifest> {
         self.get("/v1", Vec::new())
+    }
+
+    /// Fetch the API home: the API's name and stability level, where to
+    /// start reading, and the links to its documentation and endpoints.
+    ///
+    /// The manifest is the better place to learn the current release; the
+    /// home is for finding documentation. Set [`HomeOptions::release`] to pin
+    /// the request to a release the manifest named.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::HomeOptions;
+    ///
+    /// let client = smitebrain_api::Client::new();
+    /// let home = client.home(HomeOptions::default()).await?;
+    /// println!("{} is {}, release {}", home.data.name, home.data.stability, home.release);
+    /// println!("OpenAPI document: {}", home.data.links.openapi);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn home(&self, options: HomeOptions) -> Request<ApiHome> {
+        let mut query = Vec::new();
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        self.get("/", query)
+    }
+
+    /// Fetch the API catalogue ([RFC 9727](https://www.rfc-editor.org/info/rfc9727)):
+    /// links to the API's description and documentation.
+    ///
+    /// The catalogue is not tied to a data release, so it cannot be pinned
+    /// and the result names no release. Add
+    /// [`if_none_match`](crate::ApiCatalogRequest::if_none_match) to
+    /// revalidate one you hold.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// let catalog = smitebrain_api::Client::new().api_catalog().await?;
+    /// for entry in &catalog.data.linkset {
+    ///     println!("{}: {} description links", entry.anchor, entry.service_desc.len());
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn api_catalog(&self) -> crate::ApiCatalogRequest {
+        crate::ApiCatalogRequest::new(self)
+    }
+
+    /// Send a problem report to the API operators.
+    ///
+    /// The report is checked against the API's limits first; one that
+    /// breaks them fails with [`Error::InvalidFeedback`] and nothing is
+    /// sent. A report the API refuses (HTTP 400) or rate limits (429)
+    /// fails with [`Error::Api`], like any other call.
+    ///
+    /// Unlike every other call, a report is **never retried**, even when a
+    /// [`RetryPolicy`] is set: sending it again could file it twice. Retry
+    /// it yourself if you want to.
+    ///
+    /// Do not put credentials or personal information in a report.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::{Client, FeedbackCategory, FeedbackReport};
+    ///
+    /// let report = FeedbackReport::new(FeedbackCategory::WrongData, "Win rate looks too high")
+    ///     .route("/v1/stats/gods");
+    /// let receipt = Client::new().feedback(report).await?;
+    /// println!("accepted: {}", receipt.accepted);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn feedback(&self, report: FeedbackReport) -> Result<FeedbackReceipt, Error> {
+        report.validate().map_err(Error::InvalidFeedback)?;
+        let url = format!("{}/v1/feedback", self.base_url);
+        let response = self
+            .http
+            .post(url)
+            .header(reqwest::header::USER_AGENT, self.user_agent.as_str())
+            .json(&report)
+            .send()
+            .await
+            .map_err(Error::Transport)?;
+        if !response.status().is_success() {
+            return Err(Error::from_response(response).await);
+        }
+        let rate_limit_policy = crate::response::rate_limit_policy(response.headers());
+        let body: crate::feedback::ReceiptBody = response.json().await.map_err(|err| {
+            if err.is_decode() {
+                Error::Decode(err)
+            } else {
+                Error::Transport(err)
+            }
+        })?;
+        Ok(FeedbackReceipt {
+            accepted: body.accepted,
+            rate_limit_policy,
+        })
     }
 
     /// Fetch the full god catalogue in one call.

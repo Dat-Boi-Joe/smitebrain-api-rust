@@ -3,7 +3,7 @@
 An unofficial async Rust client for the [SmiteBrain API](https://api.smitebrain.com/docs),
 which serves a read-only SMITE 2 catalogue and ranked Conquest stats. No API key is needed.
 
-> Early development. Every documented endpoint is implemented: the manifest, the god and item catalogues, god, item, aspect, matchup and counter-pick stats, rank and patch trends, recent builds, the patch list and rank ladder, search and the name index, and media download. The API may still change before 1.0.
+> Early development. Every operation in the API's OpenAPI document is implemented: the API home and catalogue, the manifest, the god and item catalogues, god, item, aspect, matchup and counter-pick stats, rank and patch trends, recent builds, the patch list and rank ladder, search and the name index, problem reports (feedback) and media download. The API may still change before 1.0.
 
 ## Usage
 
@@ -53,8 +53,12 @@ when the API moves to a newer release; the request then fails with the
 manifest again.
 
 Every call returns a `Response` holding the typed `data`, the `release` ID it
-was computed from, and the `etag` and `cache_lifetime` the API sent, so you can
-cache it yourself. The crate caches nothing.
+was computed from, and the `etag`, `cache_lifetime` and `rate_limit_policy`
+(the `RateLimit-Policy` header, such as `120;w=60`, verbatim) the API sent, so
+you can cache it yourself. The crate caches nothing and does not throttle
+itself by the policy. The API catalogue (`api_catalog`) and feedback receipts
+have no release, so they return their own result types with the same
+metadata.
 
 To check whether data you kept is still current, add `if_none_match` with its
 `etag` before awaiting any call. The result is then either fresh data or a
@@ -112,6 +116,25 @@ async fn tier_list(client: &Client) {
 }
 ```
 
+### Reporting a problem
+
+`Client::feedback` sends a problem report to the API operators. The summary and
+category are required; the report is checked against the API's length limits
+before anything is sent (`Error::InvalidFeedback`). Leave credentials and
+personal information out of it.
+
+```rust
+use smitebrain_api::{Client, FeedbackCategory, FeedbackReport};
+
+async fn report(client: &Client) -> Result<(), smitebrain_api::Error> {
+    let report = FeedbackReport::new(FeedbackCategory::WrongData, "Win rate looks too high")
+        .route("/v1/stats/gods");
+    let receipt = client.feedback(report).await?;
+    assert!(receipt.accepted);
+    Ok(())
+}
+```
+
 ### Automatic retry
 
 Retry is off by default: every failure goes straight to your code. To have
@@ -140,7 +163,9 @@ let client = Client::builder().retry(policy).build();
   the API asks for longer, the error is returned instead of waited for.
 - When the attempts run out you get the last error, unchanged.
 
-Conditional requests and media downloads are retried the same way.
+Conditional requests, API catalogue requests and media downloads are retried
+the same way. A feedback report is never retried, even with a policy set, so a
+report cannot be filed twice.
 
 The API allows 120 requests per minute per IP, and 30 per minute shared
 across the bulk endpoints (`/v1/gods`, `/v1/items`, `/v1/stats/god-details`
