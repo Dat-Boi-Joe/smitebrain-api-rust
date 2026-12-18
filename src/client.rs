@@ -1,3 +1,5 @@
+use std::borrow::Cow;
+
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
@@ -6,9 +8,9 @@ use crate::item::{ItemMeta, path_segment};
 use crate::request::Decode;
 use crate::stats::GodStatsMeta;
 use crate::{
-    BulkGodDetailsOptions, Error, God, GodDetailsList, GodStatsDetail, GodStatsDetailOptions,
-    GodStatsList, GodStatsOptions, GodsOptions, Item, ItemDetail, ItemOptions, ItemsOptions,
-    Manifest, Rank, Request, Response,
+    BulkGodDetailsOptions, Error, God, GodDetailsList, GodOptions, GodStatsDetail,
+    GodStatsDetailOptions, GodStatsList, GodStatsOptions, GodsOptions, Item, ItemDetail,
+    ItemOptions, ItemsOptions, Manifest, Rank, Request, Response,
 };
 
 /// The production API, used unless [`ClientBuilder::base_url`] overrides it.
@@ -508,11 +510,67 @@ impl Client {
         Request::new(self, "/v1/stats/god-details", query, decode)
     }
 
+    /// Fetch one god's full profile: identity, kit, abilities (with icon
+    /// URLs and descriptions), base stats, aspects and skins.
+    ///
+    /// `god` identifies the god. Prefer its ID (`"god_87"`), which never
+    /// changes; a slug (`"thor"`, current or reserved) and the display name
+    /// (`"Thor"`, `"Hua Mulan"`) work too, as does a partial name when it
+    /// matches whole words of exactly one god. Matching ignores case. The
+    /// identifier is percent-encoded for you, and it must not be empty.
+    ///
+    /// The result is the same [`God`] that [`gods`](Self::gods) lists, so
+    /// when you need many gods, fetch the catalogue once instead. An
+    /// identifier that matches no god fails with HTTP status 404.
+    ///
+    /// Set [`GodOptions::release`] to pin the request to the release a
+    /// manifest named. Once the API moves to a newer release, a pinned
+    /// request fails with HTTP status 410: read the manifest again.
+    ///
+    /// To revalidate a god you kept, add
+    /// [`if_none_match`](Request::if_none_match) with its `ETag`.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::GodOptions;
+    ///
+    /// let client = smitebrain_api::Client::new();
+    /// let thor = client.god("god_87", GodOptions::default()).await?.data;
+    /// println!("{}, {:?}", thor.name, thor.title);
+    /// for ability in &thor.abilities {
+    ///     println!("{} {} {:?}", ability.slot, ability.name, ability.icon);
+    /// }
+    /// for stat in &thor.base_stats {
+    ///     println!("{}: {:?}", stat.stat.as_str(), stat.points);
+    /// }
+    /// for aspect in &thor.aspects {
+    ///     println!("{}: {:?}", aspect.name, aspect.description);
+    /// }
+    /// for skin in &thor.skins {
+    ///     println!("{} {:?}", skin.name, skin.image);
+    /// }
+    ///
+    /// // By name, pinned to the release the manifest names.
+    /// let manifest = client.manifest().await?;
+    /// let options = GodOptions::new().release(manifest.release);
+    /// let mulan = client.god("Hua Mulan", options).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn god(&self, god: impl AsRef<str>, options: GodOptions) -> Request<God> {
+        let path = format!("/v1/gods/{}", path_segment(god.as_ref()));
+        let mut query = Vec::new();
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        self.get(path, query)
+    }
+
     /// A request for an endpoint whose `meta` this crate reads only the
     /// release from.
     fn get<T: DeserializeOwned + Send + 'static>(
         &self,
-        path: &'static str,
+        path: impl Into<Cow<'static, str>>,
         query: Vec<(&'static str, String)>,
     ) -> Request<T> {
         let decode: Decode<T> = |response| {
