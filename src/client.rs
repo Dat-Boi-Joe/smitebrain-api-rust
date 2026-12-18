@@ -10,7 +10,8 @@ use crate::stats::GodStatsMeta;
 use crate::{
     BulkGodDetailsOptions, Error, God, GodDetailsList, GodOptions, GodStatsDetail,
     GodStatsDetailOptions, GodStatsList, GodStatsOptions, GodsOptions, Item, ItemDetail,
-    ItemOptions, ItemsOptions, Manifest, Rank, Request, Response,
+    ItemOptions, ItemsOptions, LadderRank, Manifest, Patch, PatchesOptions, Rank, RanksOptions,
+    Request, Response,
 };
 
 /// The production API, used unless [`ClientBuilder::base_url`] overrides it.
@@ -564,6 +565,100 @@ impl Client {
             query.push(("release", release));
         }
         self.get(path, query)
+    }
+
+    /// List the game's patches, newest first: when each started and ended,
+    /// and which of them the release holds stats and kept builds for.
+    ///
+    /// A patch with [`stats_window`](Patch::stats_window) set can be used as
+    /// a stats window; one with [`recent_builds`](Patch::recent_builds) set
+    /// has kept builds. The live patch is the one without an
+    /// [`ends_at`](Patch::ends_at).
+    ///
+    /// Set [`PatchesOptions::release`] to pin the request to the release a
+    /// manifest named. Once the API moves to a newer release, a pinned
+    /// request fails with HTTP status 410: read the manifest again.
+    ///
+    /// To revalidate a list you kept, add
+    /// [`if_none_match`](Request::if_none_match) with its `ETag`.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::PatchesOptions;
+    ///
+    /// let client = smitebrain_api::Client::new();
+    /// let patches = client.patches(PatchesOptions::default()).await?;
+    /// println!("release {}", patches.release);
+    /// for patch in &patches.data {
+    ///     println!(
+    ///         "{} {} from {} stats: {} builds: {}",
+    ///         patch.id, patch.name, patch.starts_at, patch.stats_window, patch.recent_builds
+    ///     );
+    /// }
+    ///
+    /// // The same list, pinned to the release the manifest names.
+    /// let manifest = client.manifest().await?;
+    /// let pinned = PatchesOptions::new().release(manifest.release);
+    /// let patches = client.patches(pinned).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn patches(&self, options: PatchesOptions) -> Request<Vec<Patch>> {
+        let mut query = Vec::new();
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        self.get("/v1/patches", query)
+    }
+
+    /// Read the ranked ladder from the lowest rank to the highest, or the
+    /// ranks that contain one Skill Rating (SR).
+    ///
+    /// Unset, [`RanksOptions::sr`] gives the whole ladder. Set, it gives
+    /// only the ranks whose SR range contains that value. That is usually
+    /// one rank, but Demigod and Deity share a range, so a high SR can
+    /// match both: Deity also needs a leaderboard place, which
+    /// [`top_players`](LadderRank::top_players) gives.
+    ///
+    /// Each rank names the stats rank floor that covers it in
+    /// [`stats_rank`](LadderRank::stats_rank), which is how to find the
+    /// [`Rank`] to ask stats for from a player's SR.
+    ///
+    /// Set [`RanksOptions::release`] to pin the request to the release a
+    /// manifest named. Once the API moves to a newer release, a pinned
+    /// request fails with HTTP status 410: read the manifest again.
+    ///
+    /// To revalidate a ladder you kept, add
+    /// [`if_none_match`](Request::if_none_match) with its `ETag`.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::RanksOptions;
+    ///
+    /// let client = smitebrain_api::Client::new();
+    /// let ladder = client.ranks(RanksOptions::default()).await?;
+    /// println!("release {}", ladder.release);
+    /// for rank in &ladder.data {
+    ///     println!("{} {} from {} SR", rank.order, rank.name, rank.min_sr);
+    /// }
+    ///
+    /// // Which rank is 4,500 SR, and which stats cover it?
+    /// let matching = client.ranks(RanksOptions::new().sr(4500)).await?;
+    /// for rank in &matching.data {
+    ///     println!("{} (stats floor: {:?})", rank.name, rank.stats_rank);
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn ranks(&self, options: RanksOptions) -> Request<Vec<LadderRank>> {
+        let mut query = Vec::new();
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        if let Some(sr) = options.sr {
+            query.push(("sr", sr.to_string()));
+        }
+        self.get("/v1/ranks", query)
     }
 
     /// A request for an endpoint whose `meta` this crate reads only the

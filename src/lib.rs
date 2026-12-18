@@ -54,6 +54,7 @@ mod god_profile;
 mod item;
 mod manifest;
 mod media;
+mod reference;
 mod request;
 mod response;
 mod scope;
@@ -82,6 +83,7 @@ pub use manifest::{
     BulkUrls, License, Manifest, RankScope, SampleSize, Scopes, VersionTag, Window,
 };
 pub use media::{ConditionalMediaRequest, Media, MediaRequest, MediaRevalidated};
+pub use reference::{LadderRank, Patch, PatchesOptions, RanksOptions, StatsRank};
 pub use request::{ConditionalRequest, Request};
 pub use response::{NotModified, Response, Revalidated};
 pub use scope::{Rank, Role, StatsWindow};
