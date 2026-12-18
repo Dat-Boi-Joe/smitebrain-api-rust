@@ -73,6 +73,7 @@ mod retry;
 mod scope;
 mod search;
 mod stats;
+mod trends;
 
 pub use client::{Client, ClientBuilder, DEFAULT_BASE_URL, DEFAULT_USER_AGENT};
 pub use error::{
@@ -114,4 +115,9 @@ pub use search::{
 pub use stats::{
     GodRoleStats, GodStats, GodStatsList, GodStatsOptions, GodStatsSort, RowCount, StatAverages,
     StatsSample,
+};
+pub use trends::{
+    PatchTrend, PatchTrendRecord, PatchTrends, PatchTrendsOptions, PatchTrendsOrder,
+    PatchTrendsScope, RankTrend, RankTrendBand, RankTrendBandId, RankTrendFloor, RankTrendSamples,
+    RankTrends, RankTrendsOptions, RankTrendsOrder, RankTrendsScope, TrendRank, TrendWindow,
 };
