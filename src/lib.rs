@@ -54,6 +54,7 @@ mod god_profile;
 mod item;
 mod manifest;
 mod media;
+mod recent_builds;
 mod request;
 mod response;
 mod scope;
@@ -82,6 +83,11 @@ pub use manifest::{
     BulkUrls, License, Manifest, RankScope, SampleSize, Scopes, VersionTag, Window,
 };
 pub use media::{ConditionalMediaRequest, Media, MediaRequest, MediaRevalidated};
+pub use recent_builds::{
+    BuildCount, BuildEquipment, BuildRankScope, BuildResult, BuildResultFilter, BuildScope,
+    BuildSlot, BuildWindow, BulkRecentBuildsOptions, GodBuilds, GodRecentBuilds,
+    GodRecentBuildsOptions, RecentBuild, RecentBuildsList,
+};
 pub use request::{ConditionalRequest, Request};
 pub use response::{NotModified, Response, Revalidated};
 pub use scope::{Rank, Role, StatsWindow};
