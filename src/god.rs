@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
 use crate::Role;
+use crate::god_profile::{Ability, BaseStat, GodAspect, GodRatings, GodScaling, Skin, XpThreshold};
 
 /// Options for [`Client::gods`](crate::Client::gods).
 ///
@@ -36,14 +37,14 @@ impl GodsOptions {
     }
 }
 
-/// A god from the catalogue, as returned by `GET /v1/gods`.
+/// A god's full profile, as returned by `GET /v1/gods` for every god and by
+/// `GET /v1/gods/{god}` for one: identity, classification and the kit
+/// (abilities, base stats, aspects and skins).
 ///
 /// A god that was removed from the game keeps only its reserved identity:
 /// `id`, `name`, `slug`, `game_id`, `status` and `last_seen_patch`. Its other
 /// fields are absent or empty.
-///
-/// The kit (abilities, base stats, aspects and skins) is not modelled yet.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
 pub struct God {
@@ -107,6 +108,36 @@ pub struct God {
     /// The god's page on smitebrain.com.
     #[serde(default)]
     pub url: Option<String>,
+    /// The game's ratings of the god's offense, defense and abilities.
+    /// `None` for a removed god.
+    #[serde(default)]
+    pub ratings: Option<GodRatings>,
+    /// The game's ratings of how well the god uses Strength and
+    /// Intelligence. `None` for a removed god.
+    #[serde(default)]
+    pub scaling: Option<GodScaling>,
+    /// How each base stat grows with level, one curve per stat.
+    #[serde(default)]
+    pub base_stats: Vec<BaseStat>,
+    /// The total in-match XP needed to reach each level, by ascending level.
+    #[serde(default)]
+    pub xp_to_reach: Vec<XpThreshold>,
+    /// The default kit, in slot order: the passive first, then the standard
+    /// abilities, then the ultimate.
+    #[serde(default)]
+    pub abilities: Vec<Ability>,
+    /// Abilities that a stance or form swaps in for default ones. Each names
+    /// its [`stance`](Ability::stance) and replaces the default ability in
+    /// the same [`slot`](Ability::slot). Empty for most gods.
+    #[serde(default)]
+    pub alternate_abilities: Vec<Ability>,
+    /// The aspects the god can take. Empty if it has none.
+    #[serde(default)]
+    pub aspects: Vec<GodAspect>,
+    /// The god's skins. [`default_skin`](Self::default_skin) names the base
+    /// one.
+    #[serde(default)]
+    pub skins: Vec<Skin>,
 }
 
 /// Whether a god is in the game catalogue.

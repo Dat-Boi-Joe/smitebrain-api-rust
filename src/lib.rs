@@ -45,6 +45,7 @@
 mod client;
 mod error;
 mod god;
+mod god_profile;
 mod manifest;
 mod request;
 mod response;
@@ -54,6 +55,11 @@ mod stats;
 pub use client::{Client, ClientBuilder, DEFAULT_BASE_URL, DEFAULT_USER_AGENT};
 pub use error::Error;
 pub use god::{AttackRange, DamageType, God, GodStatus, GodsOptions, Resource};
+pub use god_profile::{
+    Ability, AbilityCost, AbilityKind, AbilityScaling, AbilityValue, BaseStat, GodAspect,
+    GodOptions, GodRatings, GodScaling, KitStat, Rating, ScalingTerm, Skin, SkinRecolor, StatPoint,
+    XpThreshold,
+};
 pub use manifest::{
     BulkUrls, License, Manifest, RankScope, SampleSize, Scopes, VersionTag, Window,
 };
