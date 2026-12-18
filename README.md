@@ -3,7 +3,7 @@
 An unofficial async Rust client for the [SmiteBrain API](https://api.smitebrain.com/docs),
 which serves a read-only SMITE 2 catalogue and ranked Conquest stats. No API key is needed.
 
-> Early development: only the manifest endpoint is implemented so far.
+> Early development: only the manifest and god catalogue endpoints are implemented so far.
 
 ## Usage
 
@@ -19,10 +19,19 @@ smitebrain-api = { git = "https://github.com/Dat-Boi-Joe/smitebrain-api-rust" }
 async fn main() -> Result<(), smitebrain_api::Error> {
     let client = smitebrain_api::Client::new();
     let manifest = client.manifest().await?;
-    println!("release {} on patch {}", manifest.release, manifest.current_patch);
+    println!("release {} on patch {}", manifest.release, manifest.data.current_patch);
+
+    let gods = client.gods().await?;
+    for god in &gods.data {
+        println!("{} {} {:?}", god.id, god.name, god.icon);
+    }
     Ok(())
 }
 ```
+
+Every call returns a `Response` holding the typed `data`, the `release` ID it
+was computed from, and the `etag` and `cache_lifetime` the API sent, so you can
+cache it yourself. The crate caches nothing.
 
 The client is async only and needs a Tokio runtime.
 

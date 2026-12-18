@@ -2,6 +2,7 @@
 name = "smitebrain-api"
 version = "0.1.0"
 edition = "2024"
+rust-version = "1.88"
 description = "Unofficial async Rust client for the SmiteBrain API (SMITE 2 catalogue and ranked Conquest stats)"
 license = "MIT OR Apache-2.0"
 repository = "https://github.com/Dat-Boi-Joe/smitebrain-api-rust"

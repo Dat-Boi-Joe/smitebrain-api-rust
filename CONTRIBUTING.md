@@ -4,7 +4,8 @@ Thanks for your interest. `smitebrain-api` is an unofficial async Rust client
 (reqwest + tokio) for the [SmiteBrain API](https://api.smitebrain.com/docs).
 The OpenAPI spec is at <https://api.smitebrain.com/v1/openapi.json>.
 
-The crate is in early development: only the manifest endpoint exists so far.
+The crate is in early development: only the manifest and god catalogue endpoints exist
+so far.
 The upstream API is in beta, so its responses may still change.
 
 ## How to contribute

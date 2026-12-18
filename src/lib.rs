@@ -8,9 +8,14 @@
 //! let client = smitebrain_api::Client::new();
 //! let manifest = client.manifest().await?;
 //! println!("current release: {}", manifest.release);
+//! let gods = client.gods().await?;
+//! println!("{} gods", gods.data.len());
 //! # Ok(())
 //! # }
 //! ```
+//!
+//! Every data method returns a [`Response`]: the typed data, the release it
+//! was computed from, and the `ETag` and cache lifetime the API sent with it.
 //!
 //! This crate is not affiliated with SmiteBrain or Hi-Rez Studios. Stats are
 //! licensed CC BY 4.0: credit "Stats by smitebrain" with a link to
@@ -18,10 +23,14 @@
 
 mod client;
 mod error;
+mod god;
 mod manifest;
+mod response;
 
 pub use client::{Client, ClientBuilder, DEFAULT_BASE_URL};
 pub use error::Error;
+pub use god::{AttackRange, DamageType, God, GodStatus, Resource, Role};
 pub use manifest::{
     BulkUrls, License, Manifest, RankScope, SampleSize, Scopes, VersionTag, Window,
 };
+pub use response::Response;
