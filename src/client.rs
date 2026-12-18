@@ -21,7 +21,7 @@ use crate::{
     CounterPickList, CounterPickOptions, Error, God, GodDetailsList, GodMatchups,
     GodMatchupsOptions, GodOptions, GodRankStats, GodRankStatsOptions, GodRecentBuilds,
     GodRecentBuildsOptions, GodStatsDetail, GodStatsDetailOptions, GodStatsList, GodStatsOptions,
-    GodsOptions, HomeOptions, Item, ItemDetail, ItemOptions, ItemStatsDetail, ItemStatsDetailOptions,
+    FeedbackReceipt, FeedbackReport, GodsOptions, HomeOptions, Item, ItemDetail, ItemOptions, ItemStatsDetail, ItemStatsDetailOptions,
     ItemStatsList, ItemStatsOptions, ItemsOptions, LadderRank, Manifest, NameEntry, NamesOptions,
     Opponents, Patch, PatchTrends, PatchTrendsOptions, PatchesOptions, Rank, RankTrends,
     RankTrendsOptions, RanksOptions, RecentBuildsList, Request, Response, Role, SearchOptions,
@@ -127,6 +127,58 @@ impl Client {
             query.push(("release", release));
         }
         self.get("/", query)
+    }
+
+    /// Send a problem report to the API operators.
+    ///
+    /// The report is checked against the API's limits first; one that
+    /// breaks them fails with [`Error::InvalidFeedback`] and nothing is
+    /// sent. A report the API refuses (HTTP 400) or rate limits (429)
+    /// fails with [`Error::Api`], like any other call.
+    ///
+    /// Unlike every other call, a report is **never retried**, even when a
+    /// [`RetryPolicy`] is set: sending it again could file it twice. Retry
+    /// it yourself if you want to.
+    ///
+    /// Do not put credentials or personal information in a report.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::{Client, FeedbackCategory, FeedbackReport};
+    ///
+    /// let report = FeedbackReport::new(FeedbackCategory::WrongData, "Win rate looks too high")
+    ///     .route("/v1/stats/gods");
+    /// let receipt = Client::new().feedback(report).await?;
+    /// println!("accepted: {}", receipt.accepted);
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn feedback(&self, report: FeedbackReport) -> Result<FeedbackReceipt, Error> {
+        report.validate().map_err(Error::InvalidFeedback)?;
+        let url = format!("{}/v1/feedback", self.base_url);
+        let response = self
+            .http
+            .post(url)
+            .header(reqwest::header::USER_AGENT, self.user_agent.as_str())
+            .json(&report)
+            .send()
+            .await
+            .map_err(Error::Transport)?;
+        if !response.status().is_success() {
+            return Err(Error::from_response(response).await);
+        }
+        let rate_limit_policy = crate::response::rate_limit_policy(response.headers());
+        let body: crate::feedback::ReceiptBody = response.json().await.map_err(|err| {
+            if err.is_decode() {
+                Error::Decode(err)
+            } else {
+                Error::Transport(err)
+            }
+        })?;
+        Ok(FeedbackReceipt {
+            accepted: body.accepted,
+            rate_limit_policy,
+        })
     }
 
     /// Fetch the full god catalogue in one call.

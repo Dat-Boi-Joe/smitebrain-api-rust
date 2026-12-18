@@ -61,6 +61,7 @@ mod client;
 mod counter_picks;
 mod discovery;
 mod error;
+mod feedback;
 mod god;
 mod god_details;
 mod god_matchups;
@@ -91,6 +92,9 @@ pub use counter_picks::{
 pub use discovery::{ApiHome, HomeLinks, HomeOptions};
 pub use error::{
     ApiError, Error, ErrorCode, InvalidParam, InvalidParamReason, Suggestion, SuggestionType,
+};
+pub use feedback::{
+    FeedbackCategory, FeedbackError, FeedbackField, FeedbackReceipt, FeedbackReport,
 };
 pub use god::{AttackRange, DamageType, God, GodStatus, GodsOptions, Resource};
 pub use god_details::{

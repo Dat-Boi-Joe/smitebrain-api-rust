@@ -24,8 +24,9 @@ use crate::{Error, ErrorCode};
 /// - An [`Error::Transport`] where no complete answer arrived: the
 ///   connection could not be made or was dropped, the request timed out,
 ///   or the body broke off while it was being read. Every request this
-///   crate sends is a `GET` that changes nothing, so sending one again is
-///   safe.
+///   crate retries is a `GET` that changes nothing, so sending one again is
+///   safe. The one request that changes something, a feedback report, is
+///   never retried, so that a report cannot be filed twice.
 ///
 /// Nothing else is retried: not an API error flagged `retryable: false`
 /// (not found, an invalid parameter, an expired release pin and so on), not
@@ -162,7 +163,7 @@ fn is_retryable(error: &Error) -> bool {
         Error::Transport(source) => {
             source.is_connect() || source.is_timeout() || source.is_request() || source.is_body()
         }
-        Error::Decode(_) => false,
+        Error::Decode(_) | Error::InvalidFeedback(_) => false,
     }
 }
 

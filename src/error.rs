@@ -54,6 +54,11 @@ pub enum Error {
     /// The response arrived but was not the JSON this crate expects.
     #[error("could not decode the SmiteBrain API response: {0}")]
     Decode(#[source] reqwest::Error),
+
+    /// A feedback report broke one of the API's limits, so nothing was
+    /// sent.
+    #[error("the feedback report was not sent: {0}")]
+    InvalidFeedback(#[source] crate::FeedbackError),
 }
 
 impl Error {
