@@ -4,6 +4,8 @@ use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
 use crate::god_details::{GodDetailsListMeta, GodStatsDetailMeta};
+use crate::god_matchups::{GodMatchupsData, GodMatchupsMeta};
+use crate::god_ranks::{GodRankStatsData, GodRankStatsMeta};
 use crate::item::{ItemMeta, path_segment};
 use crate::request::Decode;
 use crate::retry::RetryPolicy;
@@ -13,6 +15,7 @@ use crate::{
     GodStatsDetailOptions, GodStatsList, GodStatsOptions, GodsOptions, Item, ItemDetail,
     ItemOptions, ItemsOptions, Manifest, Rank, Request, Response,
 };
+use crate::{GodMatchups, GodMatchupsOptions, GodRankStats, GodRankStatsOptions};
 
 /// The production API, used unless [`ClientBuilder::base_url`] overrides it.
 pub const DEFAULT_BASE_URL: &str = "https://api.smitebrain.com";
@@ -566,6 +569,191 @@ impl Client {
             query.push(("release", release));
         }
         self.get(path, query)
+    }
+
+    /// Fetch one god's results by rank: its win rate in each exclusive SR
+    /// band, and at each rank floor.
+    ///
+    /// [`GodRankStats::bands`] splits the god's games into SR ranges that do
+    /// not overlap (Obsidian only, Master only, Demigod and above), which
+    /// shows how the god performs as play gets better.
+    /// [`GodRankStats::band_delta`] is the top band's win rate minus the
+    /// bottom band's. [`GodRankStats::floors`] gives the god's record at
+    /// each rank floor the other stats endpoints filter by.
+    ///
+    /// `god` is a god ID such as `"god_87"`, a slug such as `"thor"`, a name
+    /// such as `"Hua Mulan"`, or a part of a name that matches one god only.
+    /// It is percent-encoded into the path for you. An identifier that
+    /// matches no god fails with HTTP status 404.
+    ///
+    /// This endpoint takes no rank, because it answers for all of them.
+    /// Everything in `options` is optional; what is left out is not sent, so
+    /// the API's defaults apply: all roles and the current patch. One patch
+    /// can hold few games per band, so consider
+    /// [`StatsWindow::Days30`](crate::StatsWindow::Days30).
+    ///
+    /// Set [`GodRankStatsOptions::release`] to pin the request to the
+    /// release a manifest named. Once the API moves to a newer release, a
+    /// pinned request fails with HTTP status 410: read the manifest again.
+    ///
+    /// To revalidate stats you kept, add
+    /// [`if_none_match`](Request::if_none_match) with their `ETag`.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::{GodRankStatsOptions, RoleFilter, StatsWindow};
+    ///
+    /// let client = smitebrain_api::Client::new();
+    ///
+    /// // Thor in every role over the current patch.
+    /// let thor = client
+    ///     .god_rank_stats("Thor", GodRankStatsOptions::default())
+    ///     .await?
+    ///     .data;
+    /// for band in &thor.bands {
+    ///     println!(
+    ///         "{} ({} SR and up): {:?} over {} games",
+    ///         band.band.as_str(),
+    ///         band.min_sr,
+    ///         band.win_rate,
+    ///         band.games
+    ///     );
+    /// }
+    /// println!("top band minus bottom band: {:?}", thor.band_delta);
+    ///
+    /// // The same god in its main role over 30 days.
+    /// let options = GodRankStatsOptions::new()
+    ///     .role(RoleFilter::Main)
+    ///     .window(StatsWindow::Days30);
+    /// let thor = client.god_rank_stats("god_87", options).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn god_rank_stats(
+        &self,
+        god: impl AsRef<str>,
+        options: GodRankStatsOptions,
+    ) -> Request<GodRankStats> {
+        let mut query = Vec::new();
+        if let Some(role) = &options.role {
+            query.push(("role", role.as_str().to_owned()));
+        }
+        if let Some(window) = &options.window {
+            query.push(("window", window.as_str().to_owned()));
+        }
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        let decode: Decode<GodRankStats> = |response| {
+            Box::pin(async {
+                let (data, meta, response) =
+                    decode::<GodRankStatsData, GodRankStatsMeta>(response).await?;
+                Ok(response.with_data(meta.into_stats(data)))
+            })
+        };
+        let path = format!("/v1/stats/gods/{}/ranks", path_segment(god.as_ref()));
+        Request::new(self, path, query, decode)
+    }
+
+    /// Fetch one god's matchups: its results against enemy gods, measured
+    /// against its own win rate in the same scope. Use it for a god's best
+    /// and worst matchups, or for "who do I ban when I play this god?".
+    ///
+    /// [`GodMatchups::baseline`] is the god's own record and each row's
+    /// `delta` is that matchup's win rate minus the baseline's. An enemy
+    /// counts whatever its own rank or role.
+    ///
+    /// `god` is a god ID such as `"god_87"`, a slug such as `"thor"`, a name
+    /// such as `"Hua Mulan"`, or a part of a name that matches one god only.
+    /// It is percent-encoded into the path for you. An identifier that
+    /// matches no god fails with HTTP status 404.
+    ///
+    /// The API requires `rank`. Everything in `options` is optional; what is
+    /// left out is not sent, so the API's defaults apply: all roles, the
+    /// last 30 days (not the current patch), pairs with at least 30 games,
+    /// and the 5 worst matchups. Pick the order with
+    /// [`MatchupOrder`](crate::MatchupOrder): worst first, best first or
+    /// most played first. Worst and best also drop the rows on the other
+    /// side of the baseline.
+    ///
+    /// [`GodMatchupsOptions::opponent`] asks for one pair even when it has
+    /// fewer games than the minimum, so check its game count before quoting
+    /// its win rate.
+    ///
+    /// Set [`GodMatchupsOptions::release`] to pin the request to the release
+    /// a manifest named. Once the API moves to a newer release, a pinned
+    /// request fails with HTTP status 410: read the manifest again.
+    ///
+    /// To revalidate matchups you kept, add
+    /// [`if_none_match`](Request::if_none_match) with their `ETag`.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::{GodMatchupsOptions, MatchupOrder, Rank, Role};
+    ///
+    /// let client = smitebrain_api::Client::new();
+    ///
+    /// // Thor's five worst matchups at Master and above.
+    /// let worst = client
+    ///     .god_matchups("Thor", Rank::Master, GodMatchupsOptions::default())
+    ///     .await?
+    ///     .data;
+    /// println!("usually wins {:?}", worst.baseline.win_rate);
+    /// for matchup in &worst.matchups {
+    ///     let name = worst.names.get(&matchup.opponent).map_or("?", String::as_str);
+    ///     println!("against {name}: {:?} ({:?})", matchup.win_rate, matchup.delta);
+    /// }
+    ///
+    /// // Its ten best matchups against junglers with at least 100 games.
+    /// let options = GodMatchupsOptions::new()
+    ///     .order(MatchupOrder::Best)
+    ///     .opponent_role(Role::Jungle)
+    ///     .min_games(100)
+    ///     .limit(10);
+    /// let best = client.god_matchups("god_87", Rank::Master, options).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn god_matchups(
+        &self,
+        god: impl AsRef<str>,
+        rank: Rank,
+        options: GodMatchupsOptions,
+    ) -> Request<GodMatchups> {
+        let mut query = vec![("rank", rank.as_str().to_owned())];
+        if let Some(role) = &options.role {
+            query.push(("role", role.as_str().to_owned()));
+        }
+        if let Some(window) = &options.window {
+            query.push(("window", window.as_str().to_owned()));
+        }
+        if let Some(opponent) = options.opponent {
+            query.push(("opponent", opponent));
+        }
+        if let Some(opponent_role) = &options.opponent_role {
+            query.push(("opponentRole", opponent_role.as_str().to_owned()));
+        }
+        if let Some(min_games) = options.min_games {
+            query.push(("minGames", min_games.to_string()));
+        }
+        if let Some(limit) = options.limit {
+            query.push(("limit", limit.to_string()));
+        }
+        if let Some(order) = options.order {
+            query.push(("order", order.as_str().to_owned()));
+        }
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        let decode: Decode<GodMatchups> = |response| {
+            Box::pin(async {
+                let (data, meta, response) =
+                    decode::<GodMatchupsData, GodMatchupsMeta>(response).await?;
+                Ok(response.with_data(meta.into_matchups(data)))
+            })
+        };
+        let path = format!("/v1/stats/gods/{}/matchups", path_segment(god.as_ref()));
+        Request::new(self, path, query, decode)
     }
 
     /// A request for an endpoint whose `meta` this crate reads only the
