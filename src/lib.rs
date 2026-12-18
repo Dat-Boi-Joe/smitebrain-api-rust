@@ -64,6 +64,7 @@ mod god_matchups;
 mod god_profile;
 mod god_ranks;
 mod item;
+mod item_stats;
 mod manifest;
 mod media;
 mod recent_builds;
@@ -99,6 +100,11 @@ pub use god_ranks::{
 pub use item::{
     Item, ItemDetail, ItemOptions, ItemShop, ItemStat, ItemStatus, ItemType, ItemsOptions,
     RequestedItem, StatUnit,
+};
+pub use item_stats::{
+    ItemAspectBaseline, ItemAspectStats, ItemGodStats, ItemSlot, ItemSlotFilter, ItemSlotRank,
+    ItemSlotStats, ItemStatsDetail, ItemStatsDetailOptions, ItemStatsKind, ItemStatsList,
+    ItemStatsOptions, ItemStatsSort, ItemUsageStats,
 };
 pub use manifest::{
     BulkUrls, License, Manifest, RankScope, SampleSize, Scopes, VersionTag, Window,
