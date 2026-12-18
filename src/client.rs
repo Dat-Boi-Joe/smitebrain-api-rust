@@ -1395,10 +1395,10 @@ impl Client {
     /// current patch.
     ///
     /// A starter upgrade shares its base starter's stats: the answer is the
-    /// base starter's, and [`ItemUsageStats::requested`] names the upgrade
+    /// base starter's, and [`ItemUsageStats::requested`](crate::ItemUsageStats::requested) names the upgrade
     /// that was asked for. An aspect ID (`"aspect_54"`) or name works as
     /// well; an aspect has no slots, so its answer fills
-    /// [`ItemUsageStats::aspects`] instead, comparing it with the same god's
+    /// [`ItemUsageStats::aspects`](crate::ItemUsageStats::aspects) instead, comparing it with the same god's
     /// games without an aspect.
     ///
     /// ```no_run
