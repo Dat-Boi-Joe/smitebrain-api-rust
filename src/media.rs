@@ -202,9 +202,7 @@ pub enum MediaRevalidated {
 async fn read(response: reqwest::Response) -> Result<Media, Error> {
     let status = response.status();
     if !status.is_success() {
-        return Err(Error::Status {
-            status: status.as_u16(),
-        });
+        return Err(Error::from_response(response).await);
     }
     let content_type = response
         .headers()

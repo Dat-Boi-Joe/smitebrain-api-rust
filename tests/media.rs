@@ -209,7 +209,7 @@ async fn an_image_that_does_not_exist_is_a_status_error() {
         .await
         .expect_err("a missing image is an error");
     assert!(
-        matches!(error, Error::Status { status: 404 }),
+        matches!(&error, Error::Api(api) if api.status == 404),
         "got {error:?}"
     );
 
@@ -219,7 +219,7 @@ async fn an_image_that_does_not_exist_is_a_status_error() {
         .await
         .expect_err("a missing image is an error when revalidating too");
     assert!(
-        matches!(error, Error::Status { status: 404 }),
+        matches!(&error, Error::Api(api) if api.status == 404),
         "got {error:?}"
     );
 }
