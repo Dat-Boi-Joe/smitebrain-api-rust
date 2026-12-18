@@ -5,7 +5,7 @@ use std::pin::Pin;
 use reqwest::StatusCode;
 use reqwest::header::IF_NONE_MATCH;
 
-use crate::{Client, Error, NotModified, Response, Revalidated};
+use crate::{Client, Error, NotModified, Response, Revalidated, retry};
 
 /// What a request resolves through: a boxed, sendable future.
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
@@ -120,8 +120,11 @@ impl<T: Send + 'static> IntoFuture for Request<T> {
 
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
-            let response = self.send(None).await?;
-            self.decode(response).await
+            retry::run(self.client.retry_policy(), || async {
+                let response = self.send(None).await?;
+                self.decode(response).await
+            })
+            .await
         })
     }
 }
@@ -160,13 +163,16 @@ impl<T: Send + 'static> IntoFuture for ConditionalRequest<T> {
 
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
-            let response = self.request.send(Some(&self.etag)).await?;
-            if response.status() == StatusCode::NOT_MODIFIED {
-                return Ok(Revalidated::NotModified(NotModified::new(
-                    response.headers(),
-                )));
-            }
-            self.request.decode(response).await.map(Revalidated::Fresh)
+            retry::run(self.request.client.retry_policy(), || async {
+                let response = self.request.send(Some(&self.etag)).await?;
+                if response.status() == StatusCode::NOT_MODIFIED {
+                    return Ok(Revalidated::NotModified(NotModified::new(
+                        response.headers(),
+                    )));
+                }
+                self.request.decode(response).await.map(Revalidated::Fresh)
+            })
+            .await
         })
     }
 }

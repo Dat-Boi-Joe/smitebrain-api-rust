@@ -6,6 +6,7 @@ use serde::de::DeserializeOwned;
 use crate::god_details::{GodDetailsListMeta, GodStatsDetailMeta};
 use crate::item::{ItemMeta, path_segment};
 use crate::request::Decode;
+use crate::retry::RetryPolicy;
 use crate::stats::GodStatsMeta;
 use crate::{
     BulkGodDetailsOptions, Error, God, GodDetailsList, GodOptions, GodStatsDetail,
@@ -40,6 +41,7 @@ pub struct Client {
     http: reqwest::Client,
     base_url: String,
     user_agent: String,
+    retry: Option<RetryPolicy>,
 }
 
 impl Client {
@@ -238,7 +240,7 @@ impl Client {
     /// # }
     /// ```
     pub fn media(&self, url: impl AsRef<str>) -> crate::MediaRequest {
-        crate::MediaRequest::new(self.http_get(url.as_ref()))
+        crate::MediaRequest::new(self, url.as_ref())
     }
 
     /// Fetch the full item catalogue in one call: every shop item, starter,
@@ -597,9 +599,14 @@ impl Client {
         }
     }
 
+    /// The retry policy requests made by this client follow, if any.
+    pub(crate) fn retry_policy(&self) -> Option<RetryPolicy> {
+        self.retry
+    }
+
     /// A GET carrying this client's `User-Agent`. Set per request, so that
     /// it is also sent through a caller-supplied `reqwest` client.
-    fn http_get<U: reqwest::IntoUrl>(&self, url: U) -> reqwest::RequestBuilder {
+    pub(crate) fn http_get<U: reqwest::IntoUrl>(&self, url: U) -> reqwest::RequestBuilder {
         self.http
             .get(url)
             .header(reqwest::header::USER_AGENT, self.user_agent.as_str())
@@ -633,6 +640,7 @@ pub struct ClientBuilder {
     base_url: Option<String>,
     http: Option<reqwest::Client>,
     user_agent_suffix: Option<String>,
+    retry: Option<RetryPolicy>,
 }
 
 impl ClientBuilder {
@@ -697,6 +705,59 @@ impl ClientBuilder {
         self
     }
 
+    /// Switch on automatic retry: a request that fails in a way that can
+    /// clear by itself is sent again, up to the policy's maximum number of
+    /// attempts. Without this the client never retries, and every failure
+    /// goes straight to the caller.
+    ///
+    /// With a policy set:
+    ///
+    /// - Rate limiting (HTTP 429) and any other error the API flags
+    ///   `retryable` are retried. So are a 502, 503 or 504 that came
+    ///   without the API's problem body, and a request that got no complete
+    ///   answer: a connection that could not be made or was dropped, or a
+    ///   timeout. Nothing else is: not found, an invalid parameter, an
+    ///   expired release pin and decode failures go to the caller after one
+    ///   request.
+    /// - Before a retry the client waits for the response's `Retry-After`,
+    ///   which the API sends with every 429. Without that header it backs
+    ///   off, 500 ms at first and doubling each time.
+    /// - No single wait exceeds the policy's
+    ///   [`max_wait`](RetryPolicy::max_wait), 60 seconds by default. If the
+    ///   API asks for longer, the error is returned instead.
+    /// - When the attempts run out, the caller gets the last attempt's
+    ///   error, unchanged.
+    ///
+    /// This applies to every request the client makes: endpoint methods,
+    /// conditional requests made with
+    /// [`if_none_match`](Request::if_none_match), and
+    /// [`media`](Client::media) downloads. [`RetryPolicy`] has the details.
+    ///
+    /// # The API's limits
+    ///
+    /// The API allows 120 requests per minute per IP address across all its
+    /// REST routes. The bulk endpoints (`/v1/gods`, `/v1/items`,
+    /// `/v1/stats/god-details` and `/v1/recent-builds`) share a tighter 30
+    /// per minute, which also counts toward the 120. Past a limit it answers
+    /// 429 with a `Retry-After` header. Every attempt counts toward the
+    /// limits, retries included, so retry makes a burst slower rather than
+    /// cheaper: it is no substitute for keeping what you download and
+    /// revalidating it with an `ETag`.
+    ///
+    /// Waiting uses the Tokio timer, so the runtime must have time enabled,
+    /// as `#[tokio::main]` does.
+    ///
+    /// ```
+    /// use smitebrain_api::{Client, RetryPolicy};
+    ///
+    /// // Each request is sent at most three times.
+    /// let client = Client::builder().retry(RetryPolicy::new(3)).build();
+    /// ```
+    pub fn retry(mut self, policy: RetryPolicy) -> Self {
+        self.retry = Some(policy);
+        self
+    }
+
     /// Build the client.
     ///
     /// ```
@@ -720,6 +781,7 @@ impl ClientBuilder {
             http: self.http.unwrap_or_default(),
             base_url: base_url.trim_end_matches('/').to_owned(),
             user_agent,
+            retry: self.retry,
         }
     }
 }

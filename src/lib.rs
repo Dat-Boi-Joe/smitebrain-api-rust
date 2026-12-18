@@ -42,6 +42,16 @@
 //! answered with a non-success status (branch on its typed [`ErrorCode`]; a
 //! 429 carries the `Retry-After` wait), or a transport or decode failure.
 //!
+//! Nothing is retried unless you ask: [`ClientBuilder::retry`] takes a
+//! [`RetryPolicy`] that makes the client wait and send rate-limited and other
+//! retryable requests again, up to a maximum number of attempts.
+//!
+//! ```
+//! use smitebrain_api::{Client, RetryPolicy};
+//!
+//! let client = Client::builder().retry(RetryPolicy::new(3)).build();
+//! ```
+//!
 //! This crate is not affiliated with SmiteBrain or Hi-Rez Studios. Stats are
 //! licensed CC BY 4.0: credit "Stats by smitebrain" with a link to
 //! <https://smitebrain.com>. Game names, text and art belong to Hi-Rez Studios.
@@ -56,6 +66,7 @@ mod manifest;
 mod media;
 mod request;
 mod response;
+mod retry;
 mod scope;
 mod stats;
 
@@ -84,6 +95,7 @@ pub use manifest::{
 pub use media::{ConditionalMediaRequest, Media, MediaRequest, MediaRevalidated};
 pub use request::{ConditionalRequest, Request};
 pub use response::{NotModified, Response, Revalidated};
+pub use retry::RetryPolicy;
 pub use scope::{Rank, Role, StatsWindow};
 pub use stats::{
     GodRoleStats, GodStats, GodStatsList, GodStatsOptions, GodStatsSort, RowCount, StatAverages,

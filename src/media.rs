@@ -5,7 +5,7 @@ use std::time::Duration;
 use reqwest::StatusCode;
 use reqwest::header::{CONTENT_TYPE, IF_NONE_MATCH};
 
-use crate::{Error, NotModified};
+use crate::{Client, Error, NotModified, retry};
 
 /// What a media request resolves through: a boxed, sendable future.
 type BoxFuture<T> = Pin<Box<dyn Future<Output = T> + Send>>;
@@ -65,12 +65,25 @@ pub struct Media {
 #[derive(Debug)]
 #[must_use = "a request does nothing until it is awaited"]
 pub struct MediaRequest {
-    request: reqwest::RequestBuilder,
+    client: Client,
+    url: String,
 }
 
 impl MediaRequest {
-    pub(crate) fn new(request: reqwest::RequestBuilder) -> Self {
-        Self { request }
+    pub(crate) fn new(client: &Client, url: &str) -> Self {
+        Self {
+            client: client.clone(),
+            url: url.to_owned(),
+        }
+    }
+
+    /// Send the download once, with `etag` as `If-None-Match` if given.
+    async fn send(&self, etag: Option<&str>) -> Result<reqwest::Response, Error> {
+        let mut request = self.client.http_get(self.url.as_str());
+        if let Some(etag) = etag {
+            request = request.header(IF_NONE_MATCH, etag);
+        }
+        request.send().await.map_err(Error::Transport)
     }
 
     /// Make the download conditional on the image having changed since
@@ -106,7 +119,8 @@ impl MediaRequest {
     /// ```
     pub fn if_none_match(self, etag: impl Into<String>) -> ConditionalMediaRequest {
         ConditionalMediaRequest {
-            request: self.request.header(IF_NONE_MATCH, etag.into()),
+            request: self,
+            etag: etag.into(),
         }
     }
 }
@@ -117,8 +131,10 @@ impl IntoFuture for MediaRequest {
 
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
-            let response = self.request.send().await.map_err(Error::Transport)?;
-            read(response).await
+            retry::run(self.client.retry_policy(), || async {
+                read(self.send(None).await?).await
+            })
+            .await
         })
     }
 }
@@ -147,7 +163,8 @@ impl IntoFuture for MediaRequest {
 #[derive(Debug)]
 #[must_use = "a request does nothing until it is awaited"]
 pub struct ConditionalMediaRequest {
-    request: reqwest::RequestBuilder,
+    request: MediaRequest,
+    etag: String,
 }
 
 impl IntoFuture for ConditionalMediaRequest {
@@ -156,13 +173,16 @@ impl IntoFuture for ConditionalMediaRequest {
 
     fn into_future(self) -> Self::IntoFuture {
         Box::pin(async move {
-            let response = self.request.send().await.map_err(Error::Transport)?;
-            if response.status() == StatusCode::NOT_MODIFIED {
-                return Ok(MediaRevalidated::NotModified(NotModified::new(
-                    response.headers(),
-                )));
-            }
-            read(response).await.map(MediaRevalidated::Fresh)
+            retry::run(self.request.client.retry_policy(), || async {
+                let response = self.request.send(Some(&self.etag)).await?;
+                if response.status() == StatusCode::NOT_MODIFIED {
+                    return Ok(MediaRevalidated::NotModified(NotModified::new(
+                        response.headers(),
+                    )));
+                }
+                read(response).await.map(MediaRevalidated::Fresh)
+            })
+            .await
         })
     }
 }

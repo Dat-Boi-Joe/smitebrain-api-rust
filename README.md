@@ -93,7 +93,7 @@ network is down" can be told from "the API said no":
 
 Rate limiting is an API error: a 429 has the code `ErrorCode::RateLimited` and
 `retry_after` holds the wait the API asked for in its `Retry-After` header.
-The crate does not retry by itself.
+The crate does not retry unless you [switch retry on](#automatic-retry).
 
 ```rust
 use smitebrain_api::{Client, Error, ErrorCode, GodStatsOptions, Rank};
@@ -111,6 +111,41 @@ async fn tier_list(client: &Client) {
     }
 }
 ```
+
+### Automatic retry
+
+Retry is off by default: every failure goes straight to your code. To have
+the client send a failed request again, give the builder a `RetryPolicy` with
+the most attempts one request may take:
+
+```rust
+use std::time::Duration;
+
+use smitebrain_api::{Client, RetryPolicy};
+
+// At most three attempts, never waiting more than ten seconds at a time.
+let policy = RetryPolicy::new(3).max_wait(Duration::from_secs(10));
+let client = Client::builder().retry(policy).build();
+```
+
+- Retried: rate limiting (429), any error the API flags `retryable`, a 502,
+  503 or 504 that came without the API's error body, and a request that got
+  no complete answer (the connection failed or was dropped, or it timed out).
+- Never retried: errors the API does not flag `retryable`, such as not found,
+  an invalid parameter or an expired release pin, and responses that cannot
+  be decoded.
+- Before a retry the client waits for the response's `Retry-After`. Without
+  that header it backs off: 500 ms, then doubling (`RetryPolicy::backoff`).
+- No single wait exceeds `RetryPolicy::max_wait`, 60 seconds by default. If
+  the API asks for longer, the error is returned instead of waited for.
+- When the attempts run out you get the last error, unchanged.
+
+Conditional requests and media downloads are retried the same way.
+
+The API allows 120 requests per minute per IP, and 30 per minute shared
+across the bulk endpoints (`/v1/gods`, `/v1/items`, `/v1/stats/god-details`
+and `/v1/recent-builds`). Retries count toward those limits like any other
+request.
 
 ### Identifying your application
 
