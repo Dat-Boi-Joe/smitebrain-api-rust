@@ -5,7 +5,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Rank, RoleFilter, StatsSample, StatsWindow};
+use crate::{Rank, RankFloor, RoleFilter, StatsSample, StatsWindow};
 
 /// Optional filters for
 /// [`Client::god_rank_stats`](crate::Client::god_rank_stats).
@@ -102,7 +102,8 @@ pub struct GodRankStats {
     pub names: BTreeMap<String, String>,
 }
 
-/// An exclusive SR band: a range of SR that overlaps no other band.
+/// An exclusive SR band: one rank's range of SR without the ranks above it,
+/// so that it overlaps no other band.
 ///
 /// ```
 /// assert_eq!(smitebrain_api::RankBand::DemigodPlus.as_str(), "demigod-plus");
@@ -182,26 +183,14 @@ pub struct RankFloorStats {
     /// Upper end of the win rate's 95% Wilson interval. `None` with no games.
     #[serde(default)]
     pub win_rate_upper_bound: Option<f64>,
-    /// Estimated share of matches at this floor in which a qualifying player
+    /// Estimated share of matches in which a player at or above the floor
     /// picked the god, from 0 to 1.
     #[serde(default)]
     pub pick_rate: Option<f64>,
 }
 
-/// A rank floor, as stats responses name it.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[non_exhaustive]
-pub struct RankFloor {
-    /// Rank ID, such as `"master"`: the value [`Rank::as_str`] gives for the
-    /// ranks this crate knows.
-    pub id: String,
-    /// Lowest SR included.
-    pub min_sr: u32,
-}
-
-/// The whole cohort at each rank floor: every god's games, not only the
-/// queried god's.
+/// The whole cohort at each rank floor: every god's games, not only one
+/// god's.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[non_exhaustive]
 pub struct RankFloorSamples {

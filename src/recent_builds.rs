@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ItemType, Role, RoleFilter, StatsWindow};
+use crate::{ItemType, RankFloor, Role, RoleFilter, StatsWindow, WindowScope};
 
 /// A match result to filter recent builds by.
 ///
@@ -374,7 +374,7 @@ impl BuildResult {
 #[non_exhaustive]
 pub struct BuildScope {
     /// The rank floor.
-    pub rank: BuildRankScope,
+    pub rank: RankFloor,
     /// The role the builds were narrowed to, or `None` for all roles. When
     /// the request asked for the god's main role, this is the role that
     /// resolved to.
@@ -384,41 +384,10 @@ pub struct BuildScope {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub role_requested: Option<RoleFilter>,
     /// The time window.
-    pub window: BuildWindow,
+    pub window: WindowScope,
     /// The result filter the request set, if any.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub result: Option<BuildResult>,
-}
-
-/// The rank floor of a [`BuildScope`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[non_exhaustive]
-pub struct BuildRankScope {
-    /// Rank ID, such as `"master"`.
-    pub id: String,
-    /// Lowest SR included.
-    pub min_sr: u32,
-}
-
-/// The time window of a [`BuildScope`].
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[non_exhaustive]
-pub struct BuildWindow {
-    /// The window ID the request selected, such as `"30d"`.
-    pub id: String,
-    /// The patch the window selects, or `None` for a rolling window.
-    #[serde(default)]
-    pub patch: Option<String>,
-    /// Inclusive start of the window, as an RFC 3339 timestamp in UTC.
-    pub starts_at: String,
-    /// Exclusive end of the window, as an RFC 3339 timestamp in UTC: the
-    /// publication cutoff or the end of the patch, whichever came first.
-    pub ends_at: String,
-    /// IDs of the patches the window covers, oldest first.
-    #[serde(default)]
-    pub patches: Vec<String>,
 }
 
 /// How many builds a recent-builds response matched and returned. The counts

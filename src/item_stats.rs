@@ -6,7 +6,7 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{ItemType, RequestedItem, Role, RowCount, StatsSample, StatsWindow};
+use crate::{AspectStats, ItemType, RequestedItem, Role, RowCount, StatsSample, StatsWindow};
 
 /// The field `GET /v1/stats/items` sorts by, always descending.
 ///
@@ -443,7 +443,7 @@ pub struct ItemUsageStats {
     /// For an aspect: one row per god that played it, next to the same
     /// god's games without an aspect. Empty for an ordinary item.
     #[serde(default)]
-    pub aspects: Vec<ItemAspectStats>,
+    pub aspects: Vec<AspectStats>,
     /// Up to ten gods with the most games holding the item, most first.
     /// For an item held in several slots, each god counts in the slot where
     /// it held the item most. `None` when the API does not publish the
@@ -513,65 +513,6 @@ pub struct ItemGodStats {
     /// Share of this god's games that ended with the item, from 0 to 1.
     #[serde(default)]
     pub use_rate: Option<f64>,
-}
-
-/// One god's results with an aspect, next to the same god's games with
-/// confirmed no aspect.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[non_exhaustive]
-pub struct ItemAspectStats {
-    /// Aspect ID, such as `"aspect_54"`.
-    pub aspect: String,
-    /// God ID of the god that played the aspect, such as `"god_25"`.
-    pub god: String,
-    /// Player-games with the aspect that pass the filters.
-    pub games: u64,
-    /// How many of those games were won.
-    pub wins: u64,
-    /// Wins divided by games, from 0 to 1. `None` with no games.
-    #[serde(default)]
-    pub win_rate: Option<f64>,
-    /// Lower end of the win rate's 95% Wilson interval. `None` with no games.
-    #[serde(default)]
-    pub win_rate_lower_bound: Option<f64>,
-    /// Upper end of the win rate's 95% Wilson interval. `None` with no games.
-    #[serde(default)]
-    pub win_rate_upper_bound: Option<f64>,
-    /// Share of the god's games played with this aspect, from 0 to 1.
-    #[serde(default)]
-    pub use_rate: Option<f64>,
-    /// The same god's games with confirmed no aspect.
-    pub without_aspect: ItemAspectBaseline,
-    /// The aspect's win rate minus the no-aspect win rate, from -1 to 1.
-    /// `None` if either side has no games.
-    #[serde(default)]
-    pub delta: Option<f64>,
-    /// The line of the aspect's text that matched an effect filter, when
-    /// the API sends one.
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub excerpt: Option<String>,
-}
-
-/// A god's games with confirmed no aspect, which an aspect is measured
-/// against.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[non_exhaustive]
-pub struct ItemAspectBaseline {
-    /// Player-games without an aspect that pass the filters.
-    pub games: u64,
-    /// How many of those games were won.
-    pub wins: u64,
-    /// Wins divided by games, from 0 to 1. `None` with no games.
-    #[serde(default)]
-    pub win_rate: Option<f64>,
-    /// Lower end of the win rate's 95% Wilson interval. `None` with no games.
-    #[serde(default)]
-    pub win_rate_lower_bound: Option<f64>,
-    /// Upper end of the win rate's 95% Wilson interval. `None` with no games.
-    #[serde(default)]
-    pub win_rate_upper_bound: Option<f64>,
 }
 
 /// The part of `meta` that `GET /v1/stats/items` adds to the release.

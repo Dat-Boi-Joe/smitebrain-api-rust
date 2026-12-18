@@ -313,7 +313,7 @@ async fn god_recent_builds_describe_their_scope_counts_and_names() {
     assert_eq!(scope.role, None);
     assert_eq!(scope.role_requested, None);
     assert_eq!(scope.result, None);
-    assert_eq!(scope.window.id, "30d");
+    assert_eq!(scope.window.id, StatsWindow::Days30);
     assert_eq!(scope.window.patch, None);
     assert_eq!(scope.window.starts_at, "2026-11-19T00:00:00Z");
     assert_eq!(scope.window.ends_at, "2026-12-18T01:14:44Z");
@@ -830,7 +830,7 @@ async fn bulk_recent_builds_describe_their_scope_counts_and_names() {
     assert_eq!(scope.role, None);
     assert_eq!(scope.role_requested, None);
     assert_eq!(scope.result, None);
-    assert_eq!(scope.window.id, "30d");
+    assert_eq!(scope.window.id, StatsWindow::Days30);
     assert_eq!(scope.window.patch, None);
     assert_eq!(scope.window.starts_at, "2026-11-19T00:00:00Z");
     assert_eq!(scope.window.ends_at, "2026-12-18T01:14:44Z");
@@ -1084,7 +1084,7 @@ async fn bulk_recent_builds_tolerate_unknown_fields_unknown_enum_values_and_null
     assert!(builds.gods[1].builds.is_empty());
     let scope = builds.scope.expect("scope");
     assert_eq!(scope.role, Some(Role::Unknown("roamer".to_owned())));
-    assert_eq!(scope.window.id, "ob51");
+    assert_eq!(scope.window.id, StatsWindow::Patch("ob51".to_owned()));
 }
 
 /// The response and options types are serializable, so a caller can keep

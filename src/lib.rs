@@ -103,32 +103,31 @@ pub use god_profile::{
     XpThreshold,
 };
 pub use god_ranks::{
-    GodRankStats, GodRankStatsOptions, RankBand, RankBandStats, RankFloor, RankFloorSamples,
-    RankFloorStats,
+    GodRankStats, GodRankStatsOptions, RankBand, RankBandStats, RankFloorSamples, RankFloorStats,
 };
 pub use item::{
     Item, ItemDetail, ItemOptions, ItemShop, ItemStat, ItemStatus, ItemType, ItemsOptions,
     RequestedItem, StatUnit,
 };
 pub use item_stats::{
-    ItemAspectBaseline, ItemAspectStats, ItemGodStats, ItemSlot, ItemSlotFilter, ItemSlotRank,
-    ItemSlotStats, ItemStatsDetail, ItemStatsDetailOptions, ItemStatsKind, ItemStatsList,
-    ItemStatsOptions, ItemStatsSort, ItemUsageStats,
+    ItemGodStats, ItemSlot, ItemSlotFilter, ItemSlotRank, ItemSlotStats, ItemStatsDetail,
+    ItemStatsDetailOptions, ItemStatsKind, ItemStatsList, ItemStatsOptions, ItemStatsSort,
+    ItemUsageStats,
 };
 pub use manifest::{
     BulkUrls, License, Manifest, RankScope, SampleSize, Scopes, VersionTag, Window,
 };
 pub use media::{ConditionalMediaRequest, Media, MediaRequest, MediaRevalidated};
 pub use recent_builds::{
-    BuildCount, BuildEquipment, BuildRankScope, BuildResult, BuildResultFilter, BuildScope,
-    BuildSlot, BuildWindow, BulkRecentBuildsOptions, GodBuilds, GodRecentBuilds,
-    GodRecentBuildsOptions, RecentBuild, RecentBuildsList,
+    BuildCount, BuildEquipment, BuildResult, BuildResultFilter, BuildScope, BuildSlot,
+    BulkRecentBuildsOptions, GodBuilds, GodRecentBuilds, GodRecentBuildsOptions, RecentBuild,
+    RecentBuildsList,
 };
 pub use reference::{LadderRank, Patch, PatchesOptions, RanksOptions, StatsRank};
 pub use request::{ConditionalRequest, Request};
 pub use response::{NotModified, Response, Revalidated};
 pub use retry::RetryPolicy;
-pub use scope::{Rank, Role, StatsWindow};
+pub use scope::{Rank, RankFloor, Role, StatsWindow, WindowScope};
 pub use search::{
     MatchedOn, NameEntry, NamesOptions, SearchMatch, SearchNote, SearchNoteCode, SearchOptions,
     SearchResults, SearchType,
@@ -139,6 +138,5 @@ pub use stats::{
 };
 pub use trends::{
     PatchTrend, PatchTrendRecord, PatchTrends, PatchTrendsOptions, PatchTrendsOrder,
-    PatchTrendsScope, RankTrend, RankTrendBand, RankTrendBandId, RankTrendFloor, RankTrendSamples,
-    RankTrends, RankTrendsOptions, RankTrendsOrder, RankTrendsScope, TrendRank, TrendWindow,
+    PatchTrendsScope, RankTrend, RankTrends, RankTrendsOptions, RankTrendsOrder, RankTrendsScope,
 };

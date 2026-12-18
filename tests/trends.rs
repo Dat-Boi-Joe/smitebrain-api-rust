@@ -9,7 +9,7 @@
 use std::time::Duration;
 
 use smitebrain_api::{
-    Client, PatchTrendsOptions, PatchTrendsOrder, Rank, RankTrendBandId, RankTrendsOptions,
+    Client, PatchTrendsOptions, PatchTrendsOrder, Rank, RankBand, RankTrendsOptions,
     RankTrendsOrder, Revalidated, Role, RoleFilter, StatsWindow,
 };
 use wiremock::matchers::{header, method, path};
@@ -83,7 +83,7 @@ async fn rank_trends_list_each_god_with_its_bands_floors_and_band_delta() {
 
     assert_eq!(first.bands.len(), 3);
     let obsidian_only = &first.bands[0];
-    assert_eq!(obsidian_only.band, RankTrendBandId::ObsidianOnly);
+    assert_eq!(obsidian_only.band, RankBand::ObsidianOnly);
     assert_eq!(obsidian_only.min_sr, 3800);
     assert_eq!(obsidian_only.max_sr, Some(4399));
     assert_eq!(obsidian_only.games, 4087);
@@ -91,11 +91,11 @@ async fn rank_trends_list_each_god_with_its_bands_floors_and_band_delta() {
     assert_eq!(obsidian_only.win_rate, Some(0.4788));
     assert_eq!(obsidian_only.win_rate_lower_bound, Some(0.4635));
     assert_eq!(obsidian_only.win_rate_upper_bound, Some(0.4942));
-    assert_eq!(first.bands[1].band, RankTrendBandId::MasterOnly);
+    assert_eq!(first.bands[1].band, RankBand::MasterOnly);
     assert_eq!(first.bands[1].min_sr, 4400);
     assert_eq!(first.bands[1].max_sr, Some(4999));
     let demigod_plus = &first.bands[2];
-    assert_eq!(demigod_plus.band, RankTrendBandId::DemigodPlus);
+    assert_eq!(demigod_plus.band, RankBand::DemigodPlus);
     assert_eq!(demigod_plus.min_sr, 5000);
     assert_eq!(demigod_plus.max_sr, None);
     assert_eq!(demigod_plus.games, 1495);
@@ -424,7 +424,7 @@ async fn rank_trends_tolerate_unknown_fields_unknown_enum_values_and_nulls() {
     assert_eq!(god.god, "god_1000");
     assert_eq!(god.band_delta, None);
     let band = &god.bands[0];
-    assert_eq!(band.band, RankTrendBandId::Unknown("deity-only".to_owned()));
+    assert_eq!(band.band, RankBand::Unknown("deity-only".to_owned()));
     assert_eq!(band.max_sr, None);
     assert_eq!(band.win_rate, None);
     assert_eq!(band.win_rate_lower_bound, None);

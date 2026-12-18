@@ -3,7 +3,7 @@
 An unofficial async Rust client for the [SmiteBrain API](https://api.smitebrain.com/docs),
 which serves a read-only SMITE 2 catalogue and ranked Conquest stats. No API key is needed.
 
-> Early development. Implemented so far: the manifest, the god catalogue and single-god profile, the item catalogue and single-item detail, the god stats list, single-god stats, bulk god details, and media download. The remaining stats, builds, patch, rank and search endpoints are not implemented yet.
+> Early development. Every documented endpoint is implemented: the manifest, the god and item catalogues, god, item, aspect, matchup and counter-pick stats, rank and patch trends, recent builds, the patch list and rank ladder, search and the name index, and media download. The API may still change before 1.0.
 
 ## Usage
 

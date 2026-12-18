@@ -168,7 +168,12 @@ pub struct AspectStatsList {
     pub names: BTreeMap<String, String>,
 }
 
-/// How a god performs with its aspect, next to how it performs without.
+/// How a god performs with an aspect, next to how the same god performs in
+/// games with confirmed no aspect.
+///
+/// `GET /v1/stats/aspects` lists these rows, and
+/// [`ItemUsageStats::aspects`](crate::ItemUsageStats::aspects) holds them
+/// for one aspect.
 #[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 #[non_exhaustive]
@@ -200,9 +205,9 @@ pub struct AspectStats {
     /// no games.
     #[serde(default)]
     pub delta: Option<f64>,
-    /// The part of the aspect's description that matched an effect search.
-    /// The API sends it only for such a search, which this endpoint does not
-    /// offer, so expect `None`.
+    /// The line of the aspect's text that matched an effect filter. The API
+    /// sends it only for such a filter, which no endpoint that returns this
+    /// row offers yet, so expect `None`.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub excerpt: Option<String>,
 }

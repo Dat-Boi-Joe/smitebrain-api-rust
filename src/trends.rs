@@ -6,7 +6,10 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
-use crate::{Role, RoleFilter, RowCount, StatsSample, StatsWindow};
+use crate::{
+    RankBandStats, RankFloor, RankFloorSamples, RankFloorStats, Role, RoleFilter, RowCount,
+    StatsSample, StatsWindow, WindowScope,
+};
 
 /// The order `GET /v1/stats/ranks` returns gods in.
 ///
@@ -142,7 +145,7 @@ pub struct RankTrends {
     pub scope: Option<RankTrendsScope>,
     /// The whole cohort at each rank floor.
     #[serde(default)]
-    pub samples: Option<RankTrendSamples>,
+    pub samples: Option<RankFloorSamples>,
     /// How many gods passed the filters and how many were returned.
     #[serde(default)]
     pub count: Option<RowCount>,
@@ -160,45 +163,11 @@ pub struct RankTrendsScope {
     #[serde(default)]
     pub role: Option<Role>,
     /// The time window.
-    pub window: TrendWindow,
+    pub window: WindowScope,
     /// The games each end band needed for a
     /// [`band_delta`](RankTrend::band_delta): the request's `min_games`, or
     /// the API's default.
     pub min_games: u32,
-}
-
-/// The cohort at each rank floor of a rank trends response.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[non_exhaustive]
-pub struct RankTrendSamples {
-    /// Obsidian and above.
-    pub obsidian: StatsSample,
-    /// Master and above.
-    pub master: StatsSample,
-    /// Demigod and above.
-    pub demigod: StatsSample,
-}
-
-/// The time window a trends response was computed over.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[non_exhaustive]
-pub struct TrendWindow {
-    /// The window, as a request would name it.
-    pub id: StatsWindow,
-    /// The patch the window selects, such as `"ob50"`. `None` for a window
-    /// of days, which can span several patches.
-    #[serde(default)]
-    pub patch: Option<String>,
-    /// The inclusive start of the window, as an RFC 3339 timestamp.
-    pub starts_at: String,
-    /// The exclusive end of the window, as an RFC 3339 timestamp. For a
-    /// window that is still open, this is when the stats were computed.
-    pub ends_at: String,
-    /// The IDs of the patches the window covers, oldest first.
-    #[serde(default)]
-    pub patches: Vec<String>,
 }
 
 /// One god's results by SR band and by rank floor.
@@ -211,7 +180,7 @@ pub struct RankTrend {
     /// The god's results in each SR band, lowest band first. Bands do not
     /// overlap: a game counts in exactly one.
     #[serde(default)]
-    pub bands: Vec<RankTrendBand>,
+    pub bands: Vec<RankBandStats>,
     /// The Demigod+ band's win rate minus the Obsidian-only band's, from -1
     /// to 1: positive when the god wins more at the top. `None` unless both
     /// bands have a win rate and the minimum number of games.
@@ -220,105 +189,7 @@ pub struct RankTrend {
     /// The god's results at each rank floor, from Obsidian and above to
     /// Demigod and above. Each floor includes every higher rank.
     #[serde(default)]
-    pub floors: Vec<RankTrendFloor>,
-}
-
-/// An SR band: one rank's range without the ranks above it.
-///
-/// ```
-/// assert_eq!(smitebrain_api::RankTrendBandId::DemigodPlus.as_str(), "demigod-plus");
-/// ```
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-#[non_exhaustive]
-pub enum RankTrendBandId {
-    /// Obsidian without Master and above.
-    ObsidianOnly,
-    /// Master without Demigod and above.
-    MasterOnly,
-    /// Demigod and everything above it, Deity included.
-    DemigodPlus,
-    /// A band this version of the crate does not know, as the API sent it.
-    #[serde(untagged)]
-    Unknown(String),
-}
-
-impl RankTrendBandId {
-    /// The value the API uses for this band, such as `"obsidian-only"`.
-    pub fn as_str(&self) -> &str {
-        match self {
-            Self::ObsidianOnly => "obsidian-only",
-            Self::MasterOnly => "master-only",
-            Self::DemigodPlus => "demigod-plus",
-            Self::Unknown(band) => band,
-        }
-    }
-}
-
-/// A god's results in one SR band.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[non_exhaustive]
-pub struct RankTrendBand {
-    /// Which band this is.
-    pub band: RankTrendBandId,
-    /// The lowest SR in the band.
-    pub min_sr: u32,
-    /// The highest SR in the band. `None` for the top band, which has no
-    /// upper end.
-    #[serde(default)]
-    pub max_sr: Option<u32>,
-    /// Player-games in the band.
-    pub games: u64,
-    /// How many of those games were won.
-    pub wins: u64,
-    /// Wins divided by games, from 0 to 1. `None` with no games.
-    #[serde(default)]
-    pub win_rate: Option<f64>,
-    /// Lower end of the win rate's 95% Wilson interval. `None` with no games.
-    #[serde(default)]
-    pub win_rate_lower_bound: Option<f64>,
-    /// Upper end of the win rate's 95% Wilson interval. `None` with no games.
-    #[serde(default)]
-    pub win_rate_upper_bound: Option<f64>,
-}
-
-/// A god's results at one rank floor: that rank and every rank above it.
-#[derive(Debug, Clone, PartialEq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[non_exhaustive]
-pub struct RankTrendFloor {
-    /// The rank floor.
-    pub rank: TrendRank,
-    /// Player-games at or above the floor.
-    pub games: u64,
-    /// How many of those games were won.
-    pub wins: u64,
-    /// Wins divided by games, from 0 to 1. `None` with no games.
-    #[serde(default)]
-    pub win_rate: Option<f64>,
-    /// Lower end of the win rate's 95% Wilson interval. `None` with no games.
-    #[serde(default)]
-    pub win_rate_lower_bound: Option<f64>,
-    /// Upper end of the win rate's 95% Wilson interval. `None` with no games.
-    #[serde(default)]
-    pub win_rate_upper_bound: Option<f64>,
-    /// Estimated share of matches in which a player at or above the floor
-    /// picked the god, from 0 to 1.
-    #[serde(default)]
-    pub pick_rate: Option<f64>,
-}
-
-/// A rank floor as a trends response names it.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-#[non_exhaustive]
-pub struct TrendRank {
-    /// The rank's ID: `"obsidian"`, `"master"` or `"demigod"`, the values
-    /// [`Rank::as_str`](crate::Rank::as_str) gives.
-    pub id: String,
-    /// The lowest SR that counts as this rank.
-    pub min_sr: u32,
+    pub floors: Vec<RankFloorStats>,
 }
 
 /// The order `GET /v1/stats/patches` returns gods in.
@@ -535,16 +406,16 @@ pub struct PatchTrendRecord {
 #[non_exhaustive]
 pub struct PatchTrendsScope {
     /// The rank floor.
-    pub rank: TrendRank,
+    pub rank: RankFloor,
     /// The role counted, or `None` for all roles. After a request for the
     /// god's main role, this is the role that resolved to.
     #[serde(default)]
     pub role: Option<Role>,
     /// The current patch's window.
-    pub window: TrendWindow,
+    pub window: WindowScope,
     /// The previous patch's window. `None` when that patch has no stats.
     #[serde(default)]
-    pub previous_window: Option<TrendWindow>,
+    pub previous_window: Option<WindowScope>,
 }
 
 /// The part of `meta` that `GET /v1/stats/ranks` adds to the release.
@@ -556,7 +427,7 @@ pub(crate) struct RankTrendsMeta {
     #[serde(default)]
     scope: Option<RankTrendsScope>,
     #[serde(default)]
-    sample: Option<RankTrendSamples>,
+    sample: Option<RankFloorSamples>,
     #[serde(default)]
     count: Option<RowCount>,
     #[serde(default)]

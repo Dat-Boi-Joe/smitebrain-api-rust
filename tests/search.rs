@@ -3,6 +3,7 @@
 //!
 //! The fixtures are real, untrimmed responses recorded from release
 //! `r1797556484-e85ff0bde96f4bb4`: `GET /v1/search?q=ach` (one match),
+//! `GET /v1/search?q=blood` (items, a starter upgrade and an aspect),
 //! `GET /v1/search?q=zzqxjvkwpy` (no match) and `GET /v1/names`. The `ETag`
 //! and `Cache-Control` values are the ones the real API sent with them.
 
@@ -16,6 +17,8 @@ use wiremock::matchers::{header, method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const SEARCH_ACH: &str = include_str!("fixtures/search.q-ach.r1797556484-e85ff0bde96f4bb4.json");
+const SEARCH_BLOOD: &str =
+    include_str!("fixtures/search.q-blood.r1797556484-e85ff0bde96f4bb4.json");
 const SEARCH_NO_MATCH: &str =
     include_str!("fixtures/search.q-zzqxjvkwpy.r1797556484-e85ff0bde96f4bb4.json");
 const NAMES: &str = include_str!("fixtures/names.r1797556484-e85ff0bde96f4bb4.json");
@@ -24,6 +27,8 @@ const RELEASE: &str = "r1797556484-e85ff0bde96f4bb4";
 /// The `ETag` headers the real API sent with each fixture, quotes included.
 const SEARCH_ACH_ETAG: &str =
     "\"534ca453f70718cd85463103258cdb15f77710d099bce1597e60bd3e6296bcbf\"";
+const SEARCH_BLOOD_ETAG: &str =
+    "\"84ff7f83b5e52a547dd38199eb18596f3a8fb6fd560df693149e3c640ab4a176\"";
 const SEARCH_NO_MATCH_ETAG: &str =
     "\"0d3727b86bf4a897c606853b1657fa30986867c6020b0a108cc8971827e51416\"";
 const NAMES_ETAG: &str = "\"c21314e51f88d727883cd7b2dad7fac010cb7675ff18d4917ae6867d7e8c7192\"";
@@ -124,6 +129,88 @@ async fn search_returns_each_match_with_its_id_kind_and_how_it_matched() {
     assert_eq!(count.returned, 1);
     assert_eq!(results.names.len(), 1);
     assert_eq!(results.names["god_18"], "Achilles");
+    assert!(results.notes.is_empty());
+}
+
+#[tokio::test]
+async fn search_returns_item_starter_and_aspect_matches_with_tier_upgrade_owner_and_excerpt() {
+    let server = server_with("/v1/search", SEARCH_BLOOD_ETAG, SEARCH_BLOOD).await;
+    let client = client_for(&server);
+
+    let response = client
+        .search("blood", SearchOptions::default())
+        .await
+        .expect("the search should load");
+
+    let (path, query, _) = only_request(&server).await;
+    assert_eq!(path, "/v1/search");
+    assert_eq!(query.as_deref(), Some("q=blood"));
+    assert_eq!(response.release, RELEASE);
+    assert_eq!(response.etag.as_deref(), Some(SEARCH_BLOOD_ETAG));
+
+    let results = response.data;
+    assert_eq!(results.matches.len(), 4);
+
+    let book = &results.matches[0];
+    assert_eq!(book.id, "item_10");
+    assert_eq!(book.slug, "blood-bound-book");
+    assert_eq!(book.name, "Blood-Bound Book");
+    assert_eq!(book.kind, SuggestionType::Item);
+    assert_eq!(book.matched_on, MatchedOn::Name);
+    assert_eq!(book.tier, Some(3));
+    assert_eq!(book.god, None);
+    assert_eq!(book.upgrade_of, None);
+    assert_eq!(book.excerpt, None);
+
+    let shroud = &results.matches[1];
+    assert_eq!(shroud.id, "item_194");
+    assert_eq!(shroud.slug, "blood-soaked-shroud");
+    assert_eq!(shroud.name, "Blood-soaked Shroud");
+    assert_eq!(shroud.kind, SuggestionType::Starter);
+    assert_eq!(shroud.matched_on, MatchedOn::Name);
+    assert_eq!(shroud.tier, None);
+    assert_eq!(shroud.god, None);
+    assert_eq!(shroud.upgrade_of.as_deref(), Some("item_193"));
+    assert_eq!(shroud.excerpt, None);
+
+    let bloodforge = &results.matches[2];
+    assert_eq!(bloodforge.id, "item_11");
+    assert_eq!(bloodforge.slug, "bloodforge");
+    assert_eq!(bloodforge.name, "Bloodforge");
+    assert_eq!(bloodforge.kind, SuggestionType::Item);
+    assert_eq!(bloodforge.matched_on, MatchedOn::Name);
+    assert_eq!(bloodforge.tier, Some(3));
+    assert_eq!(bloodforge.god, None);
+    assert_eq!(bloodforge.upgrade_of, None);
+    assert_eq!(bloodforge.excerpt, None);
+
+    let rage = &results.matches[3];
+    assert_eq!(rage.id, "aspect_15");
+    assert_eq!(rage.slug, "aspect-of-rage");
+    assert_eq!(rage.name, "Aspect of Rage");
+    assert_eq!(rage.kind, SuggestionType::Aspect);
+    assert_eq!(rage.matched_on, MatchedOn::Effect);
+    assert_eq!(rage.tier, None);
+    assert_eq!(rage.god.as_deref(), Some("god_93"));
+    assert_eq!(rage.upgrade_of, None);
+    assert_eq!(
+        rage.excerpt.as_deref(),
+        Some(
+            "Basic attacks while Bloodrage is active no longer provide bonus Protections or \
+             Attack Speed but instead your non-ultimate and non-passive..."
+        )
+    );
+
+    let count = results.count.expect("count");
+    assert_eq!(count.matched, 4);
+    assert_eq!(count.returned, 4);
+    assert_eq!(results.names.len(), 6);
+    assert_eq!(results.names["item_10"], "Blood-Bound Book");
+    assert_eq!(results.names["item_194"], "Blood-soaked Shroud");
+    assert_eq!(results.names["item_193"], "Vampiric Shroud");
+    assert_eq!(results.names["item_11"], "Bloodforge");
+    assert_eq!(results.names["aspect_15"], "Aspect of Rage");
+    assert_eq!(results.names["god_93"], "Mordred");
     assert!(results.notes.is_empty());
 }
 

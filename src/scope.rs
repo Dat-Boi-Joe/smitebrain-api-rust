@@ -1,5 +1,6 @@
 //! The scopes a request can be narrowed to: rank floor, role and time window.
-//! Every stats endpoint shares them.
+//! Every stats endpoint shares them. The module also holds the rank floor
+//! and window that responses report back.
 
 use serde::{Deserialize, Serialize};
 
@@ -120,4 +121,46 @@ impl StatsWindow {
             Self::Patch(patch) => patch,
         }
     }
+}
+
+/// A rank floor, as stats and recent-builds responses name it: the rank and
+/// every rank above it.
+///
+/// The manifest lists the floors with a display label, as
+/// [`RankScope`](crate::RankScope).
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct RankFloor {
+    /// Rank ID, such as `"master"`: the value [`Rank::as_str`] gives for the
+    /// ranks this crate knows.
+    pub id: String,
+    /// Lowest SR included.
+    pub min_sr: u32,
+}
+
+/// The time window a response was computed over, with its dates and
+/// patches.
+#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+#[non_exhaustive]
+pub struct WindowScope {
+    /// The window the request selected, as a request would name it. A
+    /// window this version of the crate does not know decodes as
+    /// [`StatsWindow::Patch`] and keeps its ID.
+    pub id: StatsWindow,
+    /// The patch the window selects, such as `"ob50"`. `None` for a window
+    /// of days, which can span several patches.
+    #[serde(default)]
+    pub patch: Option<String>,
+    /// The inclusive start of the window, as an RFC 3339 timestamp in UTC.
+    pub starts_at: String,
+    /// The exclusive end of the window, as an RFC 3339 timestamp in UTC.
+    /// For a stats window that is still open, this is when the stats were
+    /// computed. A recent-builds window ends at the publication cutoff or
+    /// the end of the patch, whichever came first.
+    pub ends_at: String,
+    /// The IDs of the patches the window covers, oldest first.
+    #[serde(default)]
+    pub patches: Vec<String>,
 }
