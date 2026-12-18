@@ -47,6 +47,11 @@ Stats come from SmiteBrain and are licensed CC BY 4.0. If you show them, credit
 This project is not affiliated with or endorsed by SmiteBrain or Hi-Rez Studios.
 SMITE game names, text and art belong to Hi-Rez Studios.
 
+## Contributing
+
+Contributions are welcome. See [CONTRIBUTING.md](CONTRIBUTING.md) for the
+checks, testing approach and design rules.
+
 ## Licence
 
 Licensed under either of [Apache License, Version 2.0](LICENSE-APACHE) or

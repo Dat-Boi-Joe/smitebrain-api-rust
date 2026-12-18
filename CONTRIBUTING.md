@@ -1,0 +1,80 @@
+# Contributing to smitebrain-api
+
+Thanks for your interest. `smitebrain-api` is an unofficial async Rust client
+(reqwest + tokio) for the [SmiteBrain API](https://api.smitebrain.com/docs).
+The OpenAPI spec is at <https://api.smitebrain.com/v1/openapi.json>.
+
+The crate is in early development: only the manifest endpoint exists so far.
+The upstream API is in beta, so its responses may still change.
+
+## How to contribute
+
+- Open an [issue](https://github.com/Dat-Boi-Joe/smitebrain-api-rust/issues)
+  first for anything beyond a small fix, so the approach can be agreed before
+  you write code.
+- Send pull requests against `main`.
+- Keep each pull request focused on one change.
+- Describe what changed and how it was tested.
+
+## Checks
+
+CI runs these on Linux and Windows, and all three must pass:
+
+```bash
+cargo fmt --all -- --check
+cargo clippy --all-targets --locked -- -D warnings
+cargo test --locked
+```
+
+One live smoke test hits the real API and is skipped by default. It needs
+network access and is never required in CI:
+
+```bash
+cargo test -- --ignored
+```
+
+## Testing
+
+- Tests go through the public client only. Do not test private helpers.
+- Tests run against a local mock HTTP server
+  ([wiremock](https://crates.io/crates/wiremock)) that serves recorded real API
+  responses, so they need no network.
+- Fixtures live under `tests/fixtures` and are named with the release ID they
+  were recorded from, for example
+  `manifest.r1797556484-e85ff0bde96f4bb4.json`.
+- Every new endpoint needs at least one such test. Write the failing test
+  first, then the code that makes it pass.
+
+`tests/manifest.rs` shows the pattern.
+
+### Recording fixtures
+
+The API needs no key, but please be polite to it. The limits are 120 requests
+per minute per IP, and 30 per minute shared across the bulk endpoints. Record a
+response once and commit it rather than fetching it repeatedly.
+
+## Design rules
+
+- Async only. There is no blocking API.
+- No caching in the library, neither on disk nor in memory.
+- Response types are hand-written serde types. No generated code.
+- Response types ignore unknown fields and stay forward-compatible, because the
+  API is in beta.
+- One client method per read endpoint.
+- Public items get doc comments with an example.
+- Image and media URLs are used verbatim from responses, never constructed.
+
+## Licence
+
+The crate is licensed under either of
+[Apache License, Version 2.0](LICENSE-APACHE) or [MIT licence](LICENSE-MIT) at
+your option.
+
+Unless you explicitly state otherwise, any contribution intentionally submitted
+for inclusion in the work by you, as defined in the Apache-2.0 licence, shall be
+dual licensed as above, without any additional terms or conditions.
+
+## Data and game content
+
+Stats come from SmiteBrain and are licensed CC BY 4.0. SMITE game names, text
+and art belong to Hi-Rez Studios, so do not commit game art to this repository.
