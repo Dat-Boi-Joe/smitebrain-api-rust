@@ -3,6 +3,10 @@ name: Release
 # Publishes the crate to crates.io when a version tag such as `v1.0.0` is
 # pushed. The tag must match the version in Cargo.toml, and every CI check
 # must pass, before anything is published.
+#
+# Actions are pinned to full commit SHAs, because the publish job holds the
+# crates.io token: a moved or hijacked tag cannot change what runs here. To
+# update one, resolve the new commit for the tag and replace the SHA.
 
 on:
   push:
@@ -20,9 +24,10 @@ jobs:
     name: Verify
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
         with:
+          toolchain: stable
           components: rustfmt, clippy
       - name: Tag matches the crate version
         run: |
@@ -54,8 +59,10 @@ jobs:
     permissions:
       contents: write
     steps:
-      - uses: actions/checkout@v4
-      - uses: dtolnay/rust-toolchain@stable
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4.4.0
+      - uses: dtolnay/rust-toolchain@e3de266d830a87de7ef0d2a8fd0427848d6e58f1 # stable branch
+        with:
+          toolchain: stable
       - name: Publish
         run: cargo publish --locked
         env:
