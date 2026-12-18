@@ -49,10 +49,7 @@ impl<T> Response<T> {
         Self {
             data,
             release,
-            etag: headers
-                .get(ETAG)
-                .and_then(|value| value.to_str().ok())
-                .map(str::to_owned),
+            etag: etag(headers),
             cache_lifetime: cache_lifetime(headers),
         }
     }
@@ -66,6 +63,86 @@ impl<T> Response<T> {
             cache_lifetime: self.cache_lifetime,
         }
     }
+}
+
+/// The outcome of a conditional request, one made with
+/// [`Request::if_none_match`](crate::Request::if_none_match).
+///
+/// ```no_run
+/// # async fn run() -> Result<(), smitebrain_api::Error> {
+/// use smitebrain_api::{Client, Revalidated};
+///
+/// let client = Client::new();
+/// let saved_etag = "\"dcdb0b7ded1448b1731aeaf75e0fc40e51ee20785f924d27eabfdf176594cfe8\"";
+/// match client.manifest().if_none_match(saved_etag).await? {
+///     Revalidated::Fresh(manifest) => {
+///         println!("now on release {}, etag {:?}", manifest.release, manifest.etag);
+///     }
+///     Revalidated::NotModified(_) => println!("nothing changed"),
+/// }
+/// # Ok(())
+/// # }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+pub enum Revalidated<T> {
+    /// The data changed, or the `ETag` did not match: here is the current
+    /// response, with the `ETag` to send next time.
+    Fresh(Response<T>),
+    /// The data the `ETag` came with is still current. The API sent no body.
+    NotModified(NotModified),
+}
+
+/// What the API says when a conditional request finds nothing new (HTTP
+/// status 304): no data, only the headers.
+///
+/// Keep using the data you hold. The API repeats the `ETag` and
+/// `Cache-Control` headers on a 304, so the cache lifetime starts again.
+///
+/// ```no_run
+/// # async fn run() -> Result<(), smitebrain_api::Error> {
+/// use smitebrain_api::{Client, GodsOptions, Revalidated};
+///
+/// let client = Client::new();
+/// let saved_etag = "\"f2be40597d82375eb10cc89731eddf0a7b929b911613d5c456f2a10d25310b35\"";
+/// let outcome = client.gods(GodsOptions::default()).if_none_match(saved_etag).await?;
+/// if let Revalidated::NotModified(not_modified) = outcome {
+///     println!("etag {:?}", not_modified.etag);
+///     if let Some(lifetime) = not_modified.cache_lifetime {
+///         println!("fresh for another {} seconds", lifetime.as_secs());
+///     }
+/// }
+/// # Ok(())
+/// # }
+/// ```
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct NotModified {
+    /// The `ETag` header of the 304, verbatim (quotes included), or `None`
+    /// if the server sent none. The API repeats the one that matched.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub etag: Option<String>,
+    /// How long the data you hold may be reused from now without asking
+    /// again, from the `Cache-Control` header of the 304. It reads like
+    /// [`Response::cache_lifetime`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub cache_lifetime: Option<Duration>,
+}
+
+impl NotModified {
+    pub(crate) fn new(headers: &HeaderMap) -> Self {
+        Self {
+            etag: etag(headers),
+            cache_lifetime: cache_lifetime(headers),
+        }
+    }
+}
+
+/// The `ETag` header, verbatim.
+fn etag(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get(ETAG)
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned)
 }
 
 /// The freshness lifetime a `Cache-Control` header grants a private cache.

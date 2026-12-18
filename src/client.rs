@@ -1,13 +1,20 @@
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
+use crate::request::Decode;
 use crate::stats::GodStatsMeta;
-use crate::{Error, God, GodStatsList, GodStatsOptions, GodsOptions, Manifest, Rank, Response};
+use crate::{
+    Error, God, GodStatsList, GodStatsOptions, GodsOptions, Manifest, Rank, Request, Response,
+};
 
 /// The production API, used unless [`ClientBuilder::base_url`] overrides it.
 pub const DEFAULT_BASE_URL: &str = "https://api.smitebrain.com";
 
 /// An async client for the SmiteBrain API.
+///
+/// Each endpoint method returns a [`Request`]: await it for the
+/// [`Response`], or add [`if_none_match`](Request::if_none_match) first to
+/// revalidate data you already hold.
 ///
 /// Cloning is cheap: clones share one connection pool.
 #[derive(Debug, Clone)]
@@ -32,7 +39,8 @@ impl Client {
     ///
     /// The API serves the manifest `no-cache`, so its
     /// [`cache_lifetime`](Response::cache_lifetime) is zero: read it again
-    /// (about once a minute is suggested) to notice a new release.
+    /// (about once a minute is suggested) to notice a new release. Reading
+    /// it with [`if_none_match`](Request::if_none_match) keeps that cheap.
     ///
     /// ```no_run
     /// # async fn run() -> Result<(), smitebrain_api::Error> {
@@ -41,18 +49,30 @@ impl Client {
     /// for window in &response.data.scopes.windows {
     ///     println!("{}", window.id);
     /// }
+    ///
+    /// // Later: has anything been released since?
+    /// use smitebrain_api::Revalidated;
+    ///
+    /// let client = smitebrain_api::Client::new();
+    /// let etag = response.etag.clone().unwrap_or_default();
+    /// match client.manifest().if_none_match(etag).await? {
+    ///     Revalidated::Fresh(newer) => println!("new release {}", newer.release),
+    ///     Revalidated::NotModified(_) => println!("no new release"),
+    /// }
     /// # Ok(())
     /// # }
     /// ```
-    pub async fn manifest(&self) -> Result<Response<Manifest>, Error> {
-        self.get("/v1", &[]).await
+    pub fn manifest(&self) -> Request<Manifest> {
+        self.get("/v1", Vec::new())
     }
 
     /// Fetch the full god catalogue in one call.
     ///
     /// This is a large response (close to 1 MB) and counts toward the bulk
     /// limit of 30 requests per minute, so keep the result rather than
-    /// fetching it repeatedly.
+    /// fetching it repeatedly. To check a kept catalogue without downloading
+    /// it again, add [`if_none_match`](Request::if_none_match) with its
+    /// `ETag`.
     ///
     /// Set [`GodsOptions::release`] to pin the request to the release a
     /// manifest named, so that it belongs to the same data set as other
@@ -77,12 +97,12 @@ impl Client {
     /// # Ok(())
     /// # }
     /// ```
-    pub async fn gods(&self, options: GodsOptions) -> Result<Response<Vec<God>>, Error> {
+    pub fn gods(&self, options: GodsOptions) -> Request<Vec<God>> {
         let mut query = Vec::new();
         if let Some(release) = options.release {
             query.push(("release", release));
         }
-        self.get("/v1/gods", &query).await
+        self.get("/v1/gods", query)
     }
 
     /// Fetch god stats for one ranked Conquest cohort: every god with games
@@ -99,6 +119,9 @@ impl Client {
     /// Set [`GodStatsOptions::release`] to pin the request to the release a
     /// manifest named. Once the API moves to a newer release, a pinned
     /// request fails with HTTP status 410: read the manifest again.
+    ///
+    /// To revalidate stats you kept, add
+    /// [`if_none_match`](Request::if_none_match) with their `ETag`.
     ///
     /// ```no_run
     /// # async fn run() -> Result<(), smitebrain_api::Error> {
@@ -123,11 +146,7 @@ impl Client {
     /// # Ok(())
     /// # }
     /// ```
-    pub async fn god_stats(
-        &self,
-        rank: Rank,
-        options: GodStatsOptions,
-    ) -> Result<Response<GodStatsList>, Error> {
+    pub fn god_stats(&self, rank: Rank, options: GodStatsOptions) -> Request<GodStatsList> {
         let mut query = vec![("rank", rank.as_str().to_owned())];
         if let Some(role) = &options.role {
             query.push(("role", role.as_str().to_owned()));
@@ -147,56 +166,33 @@ impl Client {
         if let Some(release) = options.release {
             query.push(("release", release));
         }
-        let (gods, meta, response) = self
-            .get_with_meta::<_, GodStatsMeta>("/v1/stats/gods", &query)
-            .await?;
-        Ok(response.with_data(meta.into_list(gods)))
+        let decode: Decode<GodStatsList> = |response| {
+            Box::pin(async {
+                let (gods, meta, response) = decode::<_, GodStatsMeta>(response).await?;
+                Ok(response.with_data(meta.into_list(gods)))
+            })
+        };
+        Request::new(self, "/v1/stats/gods", query, decode)
     }
 
-    async fn get<T: DeserializeOwned>(
+    /// A request for an endpoint whose `meta` this crate reads only the
+    /// release from.
+    fn get<T: DeserializeOwned + Send + 'static>(
         &self,
-        path: &str,
-        query: &[(&str, String)],
-    ) -> Result<Response<T>, Error> {
-        let (data, NoMeta {}, response) = self.get_with_meta(path, query).await?;
-        Ok(response.with_data(data))
-    }
-
-    /// Like [`get`](Self::get), but also hands back the endpoint's own
-    /// `meta` fields.
-    async fn get_with_meta<T: DeserializeOwned, M: DeserializeOwned>(
-        &self,
-        path: &str,
-        query: &[(&str, String)],
-    ) -> Result<(T, M, Response<()>), Error> {
-        let response = self
-            .request(path, query)
-            .send()
-            .await
-            .map_err(Error::Transport)?;
-        let status = response.status();
-        if !status.is_success() {
-            return Err(Error::Status {
-                status: status.as_u16(),
-            });
-        }
-        let headers = response.headers().clone();
-        let envelope: Envelope<T, M> = response.json().await.map_err(|err| {
-            if err.is_decode() {
-                Error::Decode(err)
-            } else {
-                Error::Transport(err)
-            }
-        })?;
-        Ok((
-            envelope.data,
-            envelope.meta.rest,
-            Response::new((), envelope.meta.release, &headers),
-        ))
+        path: &'static str,
+        query: Vec<(&'static str, String)>,
+    ) -> Request<T> {
+        let decode: Decode<T> = |response| {
+            Box::pin(async {
+                let (data, NoMeta {}, response) = decode(response).await?;
+                Ok(response.with_data(data))
+            })
+        };
+        Request::new(self, path, query, decode)
     }
 
     /// A GET for `path` with `query` percent-encoded onto it.
-    fn request(&self, path: &str, query: &[(&str, String)]) -> reqwest::RequestBuilder {
+    pub(crate) fn request(&self, path: &str, query: &[(&str, String)]) -> reqwest::RequestBuilder {
         let url = format!("{}{}", self.base_url, path);
         match reqwest::Url::parse(&url) {
             Ok(mut url) => {
@@ -239,6 +235,26 @@ impl ClientBuilder {
             base_url: base_url.trim_end_matches('/').to_owned(),
         }
     }
+}
+
+/// Read a success body: the endpoint's data, its own `meta` fields, and the
+/// response metadata.
+async fn decode<T: DeserializeOwned, M: DeserializeOwned>(
+    response: reqwest::Response,
+) -> Result<(T, M, Response<()>), Error> {
+    let headers = response.headers().clone();
+    let envelope: Envelope<T, M> = response.json().await.map_err(|err| {
+        if err.is_decode() {
+            Error::Decode(err)
+        } else {
+            Error::Transport(err)
+        }
+    })?;
+    Ok((
+        envelope.data,
+        envelope.meta.rest,
+        Response::new((), envelope.meta.release, &headers),
+    ))
 }
 
 /// Every success body is wrapped as `{"data": ..., "meta": {...}}`.

@@ -55,6 +55,26 @@ Every call returns a `Response` holding the typed `data`, the `release` ID it
 was computed from, and the `etag` and `cache_lifetime` the API sent, so you can
 cache it yourself. The crate caches nothing.
 
+To check whether data you kept is still current, add `if_none_match` with its
+`etag` before awaiting any call. The result is then either fresh data or a
+not-modified outcome, which is a normal return value and not an error:
+
+```rust
+use smitebrain_api::{Client, GodsOptions, Revalidated};
+
+async fn refresh(client: &Client, saved_etag: &str) -> Result<(), smitebrain_api::Error> {
+    match client.gods(GodsOptions::default()).if_none_match(saved_etag).await? {
+        Revalidated::Fresh(gods) => {
+            println!("{} gods, new etag {:?}", gods.data.len(), gods.etag);
+        }
+        Revalidated::NotModified(unchanged) => {
+            println!("unchanged, fresh for {:?}", unchanged.cache_lifetime);
+        }
+    }
+    Ok(())
+}
+```
+
 The client is async only and needs a Tokio runtime.
 
 ## Tests

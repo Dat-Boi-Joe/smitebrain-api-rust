@@ -17,6 +17,27 @@
 //! Every data method returns a [`Response`]: the typed data, the release it
 //! was computed from, and the `ETag` and cache lifetime the API sent with it.
 //!
+//! To revalidate data you already hold, add
+//! [`if_none_match`](Request::if_none_match) with its `ETag` before awaiting
+//! any method. The result is then a [`Revalidated`]: fresh data, or a
+//! not-modified outcome when nothing changed.
+//!
+//! ```no_run
+//! # async fn run() -> Result<(), smitebrain_api::Error> {
+//! use smitebrain_api::Revalidated;
+//!
+//! let client = smitebrain_api::Client::new();
+//! let manifest = client.manifest().await?;
+//! if let Some(etag) = manifest.etag.clone() {
+//!     match client.manifest().if_none_match(etag).await? {
+//!         Revalidated::Fresh(newer) => println!("new release {}", newer.release),
+//!         Revalidated::NotModified(_) => println!("still {}", manifest.release),
+//!     }
+//! }
+//! # Ok(())
+//! # }
+//! ```
+//!
 //! This crate is not affiliated with SmiteBrain or Hi-Rez Studios. Stats are
 //! licensed CC BY 4.0: credit "Stats by smitebrain" with a link to
 //! <https://smitebrain.com>. Game names, text and art belong to Hi-Rez Studios.
@@ -25,6 +46,7 @@ mod client;
 mod error;
 mod god;
 mod manifest;
+mod request;
 mod response;
 mod scope;
 mod stats;
@@ -35,7 +57,8 @@ pub use god::{AttackRange, DamageType, God, GodStatus, GodsOptions, Resource};
 pub use manifest::{
     BulkUrls, License, Manifest, RankScope, SampleSize, Scopes, VersionTag, Window,
 };
-pub use response::Response;
+pub use request::{ConditionalRequest, Request};
+pub use response::{NotModified, Response, Revalidated};
 pub use scope::{Rank, Role, StatsWindow};
 pub use stats::{
     GodRoleStats, GodStats, GodStatsList, GodStatsOptions, GodStatsSort, RowCount, StatAverages,

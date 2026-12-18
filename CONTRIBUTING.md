@@ -48,8 +48,11 @@ cargo test -- --ignored
 
 - Assert the path and query string the mock server received, including that
   options left unset are not sent.
+- Every new endpoint also gets a test that a prior ETag is sent as
+  `If-None-Match` and that a 304 comes back as `Revalidated::NotModified`.
 
-`tests/manifest.rs` and `tests/god_stats.rs` show the pattern.
+`tests/manifest.rs`, `tests/god_stats.rs` and `tests/revalidation.rs` show the
+pattern.
 
 ### Recording fixtures
 
@@ -69,6 +72,15 @@ response once and commit it rather than fetching it repeatedly.
   options struct (`GodStatsOptions` is the model): every field is an `Option`,
   the struct implements `Default` and has a chainable setter per field, and a
   field left unset is not sent, so the API's default applies.
+- An endpoint method is a plain `fn` that returns `Request<T>` and sends
+  nothing itself. It builds the query and hands it to `Client::get` (or to
+  `Request::new` with its own decode function, as `god_stats` does when it
+  reads extra `meta` fields). Awaiting the request gives `Response<T>`.
+- Conditional requests come from `Request::if_none_match`, which works for
+  every endpoint: awaiting it gives `Revalidated<T>`, either `Fresh` data or
+  `NotModified`. Do not add an ETag field to an options struct, an ETag
+  argument, or a second method per endpoint, and do not report a 304 as an
+  error.
 - Endpoints that accept a release pin take it as `release` in their options.
 - Request filters with a closed set of values are enums that can express
   only values the API accepts. String enums in responses also get an
