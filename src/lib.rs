@@ -50,7 +50,9 @@ mod client;
 mod error;
 mod god;
 mod god_details;
+mod god_matchups;
 mod god_profile;
+mod god_ranks;
 mod item;
 mod manifest;
 mod media;
@@ -69,10 +71,15 @@ pub use god_details::{
     GodDetailsList, GodItemStats, GodStarterStats, GodStatsDetail, GodStatsDetailOptions,
     MatchupStats, RoleFilter,
 };
+pub use god_matchups::{GodMatchups, GodMatchupsOptions, MatchupBaseline, MatchupOrder};
 pub use god_profile::{
     Ability, AbilityCost, AbilityKind, AbilityScaling, AbilityValue, BaseStat, GodAspect,
     GodOptions, GodRatings, GodScaling, KitStat, Rating, ScalingTerm, Skin, SkinRecolor, StatPoint,
     XpThreshold,
+};
+pub use god_ranks::{
+    GodRankStats, GodRankStatsOptions, RankBand, RankBandStats, RankFloor, RankFloorSamples,
+    RankFloorStats,
 };
 pub use item::{
     Item, ItemDetail, ItemOptions, ItemShop, ItemStat, ItemStatus, ItemType, ItemsOptions,
