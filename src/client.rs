@@ -7,6 +7,18 @@ use crate::{Error, God, GodStatsList, GodStatsOptions, GodsOptions, Manifest, Ra
 /// The production API, used unless [`ClientBuilder::base_url`] overrides it.
 pub const DEFAULT_BASE_URL: &str = "https://api.smitebrain.com";
 
+/// The `User-Agent` sent with every request: this crate's name, its version
+/// and its repository, so the API operators can identify the client.
+/// [`ClientBuilder::user_agent_suffix`] appends an application's own name.
+pub const DEFAULT_USER_AGENT: &str = concat!(
+    env!("CARGO_PKG_NAME"),
+    "/",
+    env!("CARGO_PKG_VERSION"),
+    " (+",
+    env!("CARGO_PKG_REPOSITORY"),
+    ")"
+);
+
 /// An async client for the SmiteBrain API.
 ///
 /// Cloning is cheap: clones share one connection pool.
@@ -14,10 +26,13 @@ pub const DEFAULT_BASE_URL: &str = "https://api.smitebrain.com";
 pub struct Client {
     http: reqwest::Client,
     base_url: String,
+    user_agent: String,
 }
 
 impl Client {
     /// A client for the production API. No credentials are needed.
+    ///
+    /// Requests identify themselves with [`DEFAULT_USER_AGENT`].
     pub fn new() -> Self {
         Self::builder().build()
     }
@@ -203,11 +218,19 @@ impl Client {
                 if !query.is_empty() {
                     url.query_pairs_mut().extend_pairs(query);
                 }
-                self.http.get(url)
+                self.http_get(url)
             }
             // Let reqwest report a base URL it cannot use.
-            Err(_) => self.http.get(url),
+            Err(_) => self.http_get(url),
         }
+    }
+
+    /// A GET carrying this client's `User-Agent`. Set per request, so that
+    /// it is also sent through a caller-supplied `reqwest` client.
+    fn http_get<U: reqwest::IntoUrl>(&self, url: U) -> reqwest::RequestBuilder {
+        self.http
+            .get(url)
+            .header(reqwest::header::USER_AGENT, self.user_agent.as_str())
     }
 }
 
@@ -218,25 +241,113 @@ impl Default for Client {
 }
 
 /// Configures and builds a [`Client`].
+///
+/// ```
+/// use std::time::Duration;
+///
+/// # fn main() -> Result<(), reqwest::Error> {
+/// let http = reqwest::Client::builder()
+///     .timeout(Duration::from_secs(10))
+///     .build()?;
+/// let client = smitebrain_api::Client::builder()
+///     .http_client(http)
+///     .user_agent_suffix("my-tier-list/1.2")
+///     .build();
+/// # Ok(())
+/// # }
+/// ```
 #[derive(Debug, Clone, Default)]
 pub struct ClientBuilder {
     base_url: Option<String>,
+    http: Option<reqwest::Client>,
+    user_agent_suffix: Option<String>,
 }
 
 impl ClientBuilder {
     /// Send requests to a different server, such as a local mock in tests.
     /// A trailing slash is ignored.
+    ///
+    /// ```
+    /// let client = smitebrain_api::Client::builder()
+    ///     .base_url("http://127.0.0.1:8080")
+    ///     .build();
+    /// ```
     pub fn base_url(mut self, base_url: impl Into<String>) -> Self {
         self.base_url = Some(base_url.into());
         self
     }
 
+    /// Send requests through your own `reqwest` client, to control proxies,
+    /// timeouts, TLS and anything else `reqwest` can configure. Without
+    /// this, a `reqwest::Client::new()` is used.
+    ///
+    /// Everything set on the supplied client applies, with one exception:
+    /// the `User-Agent`. This crate sets its own on every request (see
+    /// [`DEFAULT_USER_AGENT`]), which replaces a user agent or default
+    /// `User-Agent` header configured on the supplied client. To identify
+    /// your application, use [`user_agent_suffix`](Self::user_agent_suffix).
+    ///
+    /// ```
+    /// use std::time::Duration;
+    ///
+    /// # fn main() -> Result<(), reqwest::Error> {
+    /// let http = reqwest::Client::builder()
+    ///     .timeout(Duration::from_secs(10))
+    ///     .connect_timeout(Duration::from_secs(3))
+    ///     .build()?;
+    /// let client = smitebrain_api::Client::builder().http_client(http).build();
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn http_client(mut self, http: reqwest::Client) -> Self {
+        self.http = Some(http);
+        self
+    }
+
+    /// Append your application's name, and optionally its version and a
+    /// contact URL, to the `User-Agent`, so that your application can be
+    /// told apart from other users of this crate.
+    ///
+    /// The suffix follows the crate's own identification after a space; the
+    /// usual form is `name/version`. Surrounding whitespace is trimmed and
+    /// characters that are not printable ASCII are dropped, because an HTTP
+    /// header cannot carry them. A suffix that is empty after that adds
+    /// nothing.
+    ///
+    /// ```
+    /// // Sends "smitebrain-api/<version> (+<repository>) my-tier-list/1.2".
+    /// let client = smitebrain_api::Client::builder()
+    ///     .user_agent_suffix("my-tier-list/1.2")
+    ///     .build();
+    /// ```
+    pub fn user_agent_suffix(mut self, suffix: impl Into<String>) -> Self {
+        self.user_agent_suffix = Some(suffix.into());
+        self
+    }
+
     /// Build the client.
+    ///
+    /// ```
+    /// let client = smitebrain_api::Client::builder().build();
+    /// ```
     pub fn build(self) -> Client {
         let base_url = self.base_url.unwrap_or_else(|| DEFAULT_BASE_URL.to_owned());
+        let mut user_agent = DEFAULT_USER_AGENT.to_owned();
+        if let Some(suffix) = self.user_agent_suffix {
+            let suffix: String = suffix
+                .chars()
+                .filter(|c| *c == ' ' || c.is_ascii_graphic())
+                .collect();
+            let suffix = suffix.trim();
+            if !suffix.is_empty() {
+                user_agent.push(' ');
+                user_agent.push_str(suffix);
+            }
+        }
         Client {
-            http: reqwest::Client::new(),
+            http: self.http.unwrap_or_default(),
             base_url: base_url.trim_end_matches('/').to_owned(),
+            user_agent,
         }
     }
 }

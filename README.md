@@ -57,6 +57,33 @@ cache it yourself. The crate caches nothing.
 
 The client is async only and needs a Tokio runtime.
 
+### Identifying your application
+
+Every request carries a `User-Agent` naming this crate, its version and its
+repository, for example
+`smitebrain-api/0.1.0 (+https://github.com/Dat-Boi-Joe/smitebrain-api-rust)`,
+so the API operators can tell who is calling. Append your own application's
+name so it can be told apart from other users of the crate:
+
+```rust
+let client = smitebrain_api::Client::builder()
+    .user_agent_suffix("my-tier-list/1.2")
+    .build();
+```
+
+### Using your own reqwest client
+
+To control proxies, timeouts or TLS, build a `reqwest::Client` and hand it
+over. The crate still sets its own `User-Agent` on every request, replacing
+one configured on your client.
+
+```rust
+let http = reqwest::Client::builder()
+    .timeout(std::time::Duration::from_secs(10))
+    .build()?;
+let client = smitebrain_api::Client::builder().http_client(http).build();
+```
+
 ## Tests
 
 ```bash
