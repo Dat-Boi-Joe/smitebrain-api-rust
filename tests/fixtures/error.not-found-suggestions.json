@@ -1,0 +1,1 @@
+{"title":"Not found","status":404,"code":"not_found","detail":"No god matches \"achiles\".","suggestions":[{"id":"god_18","slug":"achilles","name":"Achilles"}],"retryable":false,"type":"https://api.smitebrain.com/docs/errors.md#not-found"}

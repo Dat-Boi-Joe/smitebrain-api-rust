@@ -317,7 +317,10 @@ async fn a_pin_to_an_expired_release_is_an_error_with_status_410() {
         .await
         .expect_err("an expired release should fail");
 
-    assert!(matches!(error, Error::Status { status: 410 }), "{error:?}");
+    assert!(
+        matches!(&error, Error::Api(api) if api.status == 410),
+        "{error:?}"
+    );
     let (_, query) = only_request(&server).await;
     assert_eq!(
         query.as_deref(),

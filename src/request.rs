@@ -106,11 +106,8 @@ impl<T> Request<T> {
     }
 
     async fn decode(&self, response: reqwest::Response) -> Result<Response<T>, Error> {
-        let status = response.status();
-        if !status.is_success() {
-            return Err(Error::Status {
-                status: status.as_u16(),
-            });
+        if !response.status().is_success() {
+            return Err(Error::from_response(response).await);
         }
         (self.decode)(response).await
     }

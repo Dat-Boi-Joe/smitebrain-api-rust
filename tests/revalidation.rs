@@ -296,5 +296,8 @@ async fn an_error_status_on_a_conditional_request_is_still_an_error() {
         .await
         .expect_err("a 500 should fail");
 
-    assert!(matches!(error, Error::Status { status: 500 }), "{error:?}");
+    assert!(
+        matches!(&error, Error::Api(api) if api.status == 500),
+        "{error:?}"
+    );
 }

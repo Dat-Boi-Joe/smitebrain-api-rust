@@ -43,6 +43,10 @@ cargo test -- --ignored
 - Fixtures live under `tests/fixtures` and are named with the release ID they
   were recorded from, for example
   `manifest.r1797556484-e85ff0bde96f4bb4.json`.
+  Recorded error bodies do not depend on the release, so they get a
+  descriptive name instead, for example `error.invalid-parameter.json`.
+- A test that serves a hand-written body, because the real response could not
+  be recorded, says so in its doc comment.
 - Every new endpoint needs at least one such test. Write the failing test
   first, then the code that makes it pass.
 
@@ -85,6 +89,14 @@ response once and commit it rather than fetching it repeatedly.
 - Request filters with a closed set of values are enums that can express
   only values the API accepts. String enums in responses also get an
   `Unknown(String)` catch-all.
+- There is one `Error` enum with three families: `Api` (a non-success
+  status, described by an `ApiError` parsed from the API's
+  `application/problem+json` body), `Transport` and `Decode`. Do not add a
+  variant per endpoint or per status. Every error code the API documents has
+  an `ErrorCode` variant; a new one is added there, with a test in
+  `tests/errors.rs`. A non-success response without a problem body is still
+  an `Api` error that keeps its status. Rate limiting is an `Api` error
+  carrying the `Retry-After` wait, not a variant of its own.
 - Public items get doc comments with an example.
 - Image and media URLs are used verbatim from responses, never constructed.
 

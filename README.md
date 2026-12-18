@@ -48,8 +48,9 @@ role, window and sort are enums.
 To read several endpoints from one consistent data set, pin each request to
 the release the manifest names, for example
 `GodsOptions::new().release(manifest.release.clone())`. A pin stops working
-when the API moves to a newer release; the request then fails with HTTP status
-410 and you read the manifest again.
+when the API moves to a newer release; the request then fails with the
+`ErrorCode::ReleaseExpired` API error (HTTP status 410) and you read the
+manifest again.
 
 Every call returns a `Response` holding the typed `data`, the `release` ID it
 was computed from, and the `etag` and `cache_lifetime` the API sent, so you can
@@ -76,6 +77,40 @@ async fn refresh(client: &Client, saved_etag: &str) -> Result<(), smitebrain_api
 ```
 
 The client is async only and needs a Tokio runtime.
+
+### Errors
+
+Every call fails with one `Error` enum that has three families, so "the
+network is down" can be told from "the API said no":
+
+- `Error::Api` holds an `ApiError`: the API answered with a non-success
+  status. Its `code` is an `ErrorCode` enum covering every code the API
+  documents, with `Unknown` for any other, and it carries the API's `title`,
+  `status`, `detail`, `retryable` flag, `invalid_params` and `suggestions`.
+- `Error::Transport`: the request could not be sent or the response could not
+  be read.
+- `Error::Decode`: a success response was not the JSON the crate expects.
+
+Rate limiting is an API error: a 429 has the code `ErrorCode::RateLimited` and
+`retry_after` holds the wait the API asked for in its `Retry-After` header.
+The crate does not retry by itself.
+
+```rust
+use smitebrain_api::{Client, Error, ErrorCode, GodStatsOptions, Rank};
+
+async fn tier_list(client: &Client) {
+    match client.god_stats(Rank::Master, GodStatsOptions::default()).await {
+        Ok(stats) => println!("{} rows", stats.data.gods.len()),
+        Err(Error::Api(problem)) => match &problem.code {
+            ErrorCode::RateLimited => println!("wait {:?}", problem.retry_after),
+            ErrorCode::StatsPending => println!("not published yet: {}", problem.detail),
+            _ => println!("the API said no: {problem}"),
+        },
+        Err(Error::Transport(source)) => println!("could not reach the API: {source}"),
+        Err(other) => println!("{other}"),
+    }
+}
+```
 
 ### Identifying your application
 

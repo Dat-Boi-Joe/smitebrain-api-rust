@@ -160,7 +160,10 @@ async fn a_non_success_status_is_reported_with_its_code() {
 
     let error = client.manifest().await.expect_err("a 500 should fail");
 
-    assert!(matches!(error, Error::Status { status: 500 }), "{error:?}");
+    assert!(
+        matches!(&error, Error::Api(api) if api.status == 500),
+        "{error:?}"
+    );
 }
 
 /// Hits the real API. Run with `cargo test -- --ignored`.

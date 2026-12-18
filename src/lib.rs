@@ -38,6 +38,10 @@
 //! # }
 //! ```
 //!
+//! Every method fails with one [`Error`]: an [`ApiError`] when the API
+//! answered with a non-success status (branch on its typed [`ErrorCode`]; a
+//! 429 carries the `Retry-After` wait), or a transport or decode failure.
+//!
 //! This crate is not affiliated with SmiteBrain or Hi-Rez Studios. Stats are
 //! licensed CC BY 4.0: credit "Stats by smitebrain" with a link to
 //! <https://smitebrain.com>. Game names, text and art belong to Hi-Rez Studios.
@@ -52,7 +56,9 @@ mod scope;
 mod stats;
 
 pub use client::{Client, ClientBuilder, DEFAULT_BASE_URL, DEFAULT_USER_AGENT};
-pub use error::Error;
+pub use error::{
+    ApiError, Error, ErrorCode, InvalidParam, InvalidParamReason, Suggestion, SuggestionType,
+};
 pub use god::{AttackRange, DamageType, God, GodStatus, GodsOptions, Resource};
 pub use manifest::{
     BulkUrls, License, Manifest, RankScope, SampleSize, Scopes, VersionTag, Window,
