@@ -45,6 +45,7 @@
 mod client;
 mod error;
 mod god;
+mod god_details;
 mod manifest;
 mod request;
 mod response;
@@ -54,6 +55,11 @@ mod stats;
 pub use client::{Client, ClientBuilder, DEFAULT_BASE_URL, DEFAULT_USER_AGENT};
 pub use error::Error;
 pub use god::{AttackRange, DamageType, God, GodStatus, GodsOptions, Resource};
+pub use god_details::{
+    BulkGodDetailsOptions, EquipmentType, GodAspectStats, GodCoreItemStats, GodDetail,
+    GodDetailCounts, GodDetailsList, GodItemStats, GodStarterStats, GodStatsDetail,
+    GodStatsDetailOptions, MatchupStats, RoleFilter,
+};
 pub use manifest::{
     BulkUrls, License, Manifest, RankScope, SampleSize, Scopes, VersionTag, Window,
 };

@@ -1,3 +1,4 @@
+use std::borrow::Cow;
 use std::future::{Future, IntoFuture};
 use std::pin::Pin;
 
@@ -38,7 +39,7 @@ pub(crate) type Decode<T> = fn(reqwest::Response) -> BoxFuture<Result<Response<T
 #[must_use = "a request does nothing until it is awaited"]
 pub struct Request<T> {
     client: Client,
-    path: &'static str,
+    path: Cow<'static, str>,
     query: Vec<(&'static str, String)>,
     decode: Decode<T>,
 }
@@ -46,13 +47,13 @@ pub struct Request<T> {
 impl<T> Request<T> {
     pub(crate) fn new(
         client: &Client,
-        path: &'static str,
+        path: impl Into<Cow<'static, str>>,
         query: Vec<(&'static str, String)>,
         decode: Decode<T>,
     ) -> Self {
         Self {
             client: client.clone(),
-            path,
+            path: path.into(),
             query,
             decode,
         }
@@ -98,7 +99,7 @@ impl<T> Request<T> {
     }
 
     async fn send(&self, etag: Option<&str>) -> Result<reqwest::Response, Error> {
-        let mut request = self.client.request(self.path, &self.query);
+        let mut request = self.client.request(&self.path, &self.query);
         if let Some(etag) = etag {
             request = request.header(IF_NONE_MATCH, etag);
         }
