@@ -1,0 +1,29 @@
+version: 2
+
+updates:
+  # Keeps the workflow actions current, including the commit SHAs the release
+  # workflow pins: Dependabot updates the SHA and its version comment together.
+  - package-ecosystem: github-actions
+    directory: /
+    schedule:
+      interval: weekly
+    groups:
+      actions:
+        patterns: ["*"]
+    commit-message:
+      prefix: ci
+
+  # Updates Cargo.lock only, so CI keeps testing against the newest compatible
+  # dependencies. The version requirements in Cargo.toml are never changed:
+  # reqwest is part of this crate's public API, so a major bump of it is a
+  # breaking change that needs a deliberate major release.
+  - package-ecosystem: cargo
+    directory: /
+    schedule:
+      interval: weekly
+    versioning-strategy: lockfile-only
+    groups:
+      cargo:
+        patterns: ["*"]
+    commit-message:
+      prefix: deps

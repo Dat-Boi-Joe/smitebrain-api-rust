@@ -14,6 +14,7 @@ use crate::{RoleFilter, RowCount, StatsSample, StatsWindow};
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum AspectStatsOrder {
     /// Highest use rate first. The API's default.
     MostUsed,

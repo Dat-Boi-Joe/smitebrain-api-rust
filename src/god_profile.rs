@@ -169,6 +169,7 @@ pub struct BaseStat {
 /// The API sends it as a `[level, value]` pair, and it serializes as one.
 #[derive(Debug, Clone, Copy, PartialEq, Serialize, Deserialize)]
 #[serde(from = "(u32, f64)", into = "(u32, f64)")]
+#[non_exhaustive]
 pub struct StatPoint {
     /// The god's level, from 1.
     pub level: u32,
@@ -194,6 +195,7 @@ impl From<StatPoint> for (u32, f64) {
 /// one.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(from = "(u32, u64)", into = "(u32, u64)")]
+#[non_exhaustive]
 pub struct XpThreshold {
     /// The level reached.
     pub level: u32,

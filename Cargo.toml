@@ -1,6 +1,6 @@
 [package]
 name = "smitebrain-api"
-version = "0.1.0"
+version = "1.0.0"
 edition = "2024"
 rust-version = "1.88"
 description = "Unofficial async Rust client for the SmiteBrain API (SMITE 2 catalogue and ranked Conquest stats)"

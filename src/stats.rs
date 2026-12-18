@@ -14,6 +14,7 @@ use crate::{Role, StatsWindow};
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub enum GodStatsSort {
     /// Most games first. The API's default.
     Games,

@@ -16,6 +16,7 @@ use crate::{RowCount, SuggestionType};
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum SearchType {
     /// Gods.
     God,

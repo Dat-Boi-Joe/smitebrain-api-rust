@@ -17,6 +17,7 @@ use crate::{MatchupStats, Role, RoleFilter, RowCount, StatsSample, StatsWindow};
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum MatchupOrder {
     /// Only enemies the god does worse against than usual, with the lowest
     /// upper bound of the win rate's 95% Wilson interval first: the god's

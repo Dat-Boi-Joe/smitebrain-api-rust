@@ -1,0 +1,42 @@
+name: Dependabot auto-merge
+
+# Turns on auto-merge for Dependabot's Cargo lockfile updates, so they merge
+# by themselves once the required CI checks pass. Everything else waits for
+# a human: GitHub Actions updates (the release workflow runs actions with the
+# crates.io token), and any Dependabot PR that touches more than Cargo.lock,
+# such as a security fix that has to change Cargo.toml.
+
+on: pull_request
+
+permissions:
+  contents: read
+
+jobs:
+  auto-merge:
+    name: Auto-merge Cargo lockfile updates
+    if: github.event.pull_request.user.login == 'dependabot[bot]' && startsWith(github.head_ref, 'dependabot/cargo/')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pull-requests: write
+    steps:
+      - name: Only Cargo.lock changed
+        id: files
+        run: |
+          files=$(gh pr diff "$PR_URL" --name-only)
+          echo "Changed files:"
+          echo "$files"
+          if [ "$files" = "Cargo.lock" ]; then
+            echo "lockfile_only=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "::notice::This PR changes more than Cargo.lock, so it is left for review."
+          fi
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ github.token }}
+      - name: Enable auto-merge
+        if: steps.files.outputs.lockfile_only == 'true'
+        run: gh pr merge "$PR_URL" --auto --merge
+        env:
+          PR_URL: ${{ github.event.pull_request.html_url }}
+          GH_TOKEN: ${{ github.token }}

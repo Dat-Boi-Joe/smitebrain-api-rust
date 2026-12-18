@@ -15,7 +15,6 @@ use std::time::Duration;
 
 use smitebrain_api::{
     AbilityKind, Client, Error, God, GodOptions, GodStatus, GodsOptions, KitStat, Revalidated,
-    StatPoint, XpThreshold,
 };
 use wiremock::matchers::{header, method, path, path_regex};
 use wiremock::{Mock, MockServer, ResponseTemplate};
@@ -225,15 +224,15 @@ async fn god_returns_its_base_stats_ratings_and_xp_curve() {
             &KitStat::AttackSpeed
         ]
     );
-    let point = |level, value| StatPoint { level, value };
-    assert_eq!(
-        achilles.base_stats[0].points,
-        [point(1, 661.0), point(20, 2447.0)]
-    );
-    assert_eq!(
-        achilles.base_stats[8].points,
-        [point(1, 38.496), point(12, 62.784), point(20, 80.448)]
-    );
+    let points = |stat: usize| -> Vec<(u32, f64)> {
+        achilles.base_stats[stat]
+            .points
+            .iter()
+            .map(|point| (point.level, point.value))
+            .collect()
+    };
+    assert_eq!(points(0), [(1, 661.0), (20, 2447.0)]);
+    assert_eq!(points(8), [(1, 38.496), (12, 62.784), (20, 80.448)]);
 
     let ratings = achilles.ratings.as_ref().expect("ratings");
     assert_eq!(ratings.offense.start, Some(2.0));
@@ -247,15 +246,13 @@ async fn god_returns_its_base_stats_ratings_and_xp_curve() {
     assert_eq!(scaling.intelligence, Some(1.0));
 
     assert_eq!(achilles.xp_to_reach.len(), 20);
-    assert_eq!(achilles.xp_to_reach[0], XpThreshold { level: 1, xp: 0 });
-    assert_eq!(achilles.xp_to_reach[1], XpThreshold { level: 2, xp: 308 });
-    assert_eq!(
-        achilles.xp_to_reach[19],
-        XpThreshold {
-            level: 20,
-            xp: 15257
-        }
-    );
+    let xp = |index: usize| {
+        let threshold = &achilles.xp_to_reach[index];
+        (threshold.level, threshold.xp)
+    };
+    assert_eq!(xp(0), (1, 0));
+    assert_eq!(xp(1), (2, 308));
+    assert_eq!(xp(19), (20, 15257));
 }
 
 #[tokio::test]
