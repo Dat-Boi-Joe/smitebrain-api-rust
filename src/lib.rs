@@ -71,6 +71,7 @@ mod request;
 mod response;
 mod retry;
 mod scope;
+mod search;
 mod stats;
 
 pub use client::{Client, ClientBuilder, DEFAULT_BASE_URL, DEFAULT_USER_AGENT};
@@ -106,6 +107,10 @@ pub use request::{ConditionalRequest, Request};
 pub use response::{NotModified, Response, Revalidated};
 pub use retry::RetryPolicy;
 pub use scope::{Rank, Role, StatsWindow};
+pub use search::{
+    MatchedOn, NameEntry, NamesOptions, SearchMatch, SearchNote, SearchNoteCode, SearchOptions,
+    SearchResults, SearchType,
+};
 pub use stats::{
     GodRoleStats, GodStats, GodStatsList, GodStatsOptions, GodStatsSort, RowCount, StatAverages,
     StatsSample,

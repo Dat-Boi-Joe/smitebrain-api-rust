@@ -9,12 +9,14 @@ use crate::god_ranks::{GodRankStatsData, GodRankStatsMeta};
 use crate::item::{ItemMeta, path_segment};
 use crate::request::Decode;
 use crate::retry::RetryPolicy;
+use crate::search::SearchMeta;
 use crate::stats::GodStatsMeta;
 use crate::{
     BulkGodDetailsOptions, Error, God, GodDetailsList, GodMatchups, GodMatchupsOptions, GodOptions,
     GodRankStats, GodRankStatsOptions, GodStatsDetail, GodStatsDetailOptions, GodStatsList,
     GodStatsOptions, GodsOptions, Item, ItemDetail, ItemOptions, ItemsOptions, LadderRank,
-    Manifest, Patch, PatchesOptions, Rank, RanksOptions, Request, Response,
+    Manifest, NameEntry, NamesOptions, Patch, PatchesOptions, Rank, RanksOptions, Request,
+    Response, SearchOptions, SearchResults, SearchType,
 };
 
 /// The production API, used unless [`ClientBuilder::base_url`] overrides it.
@@ -848,6 +850,132 @@ impl Client {
             query.push(("sr", sr.to_string()));
         }
         self.get("/v1/ranks", query)
+    }
+
+    /// Search the catalogue for gods, items and aspects by name, slug, ID
+    /// or effect text, to turn what a person typed into IDs.
+    ///
+    /// `query` is the text to look for, from 1 to 128 characters; it is
+    /// percent-encoded for you. Names, slugs and IDs match first, then
+    /// tooltip, keyword and stat text (`"anti heal"`). When nothing matches
+    /// as typed, the API tries the spelling (`"wukogn"`) and then initials
+    /// (`"bbs"`). [`SearchMatch::matched_on`](crate::SearchMatch::matched_on)
+    /// says which of these found each match, and
+    /// [`SearchMatch::kind`](crate::SearchMatch::kind) tells gods, aspects
+    /// and the kinds of item apart.
+    ///
+    /// Everything in `options` is optional; what is left out is not sent, so
+    /// the API's defaults apply: every kind of record, and at most 20
+    /// matches. Set [`SearchOptions::release`] to pin the request to the
+    /// release a manifest named. Once the API moves to a newer release, a
+    /// pinned request fails with HTTP status 410: read the manifest again.
+    ///
+    /// A search that matches nothing is not an error: the result has no
+    /// matches, and its [`notes`](SearchResults::notes) say so. The API
+    /// requires the query text, so `query` must not be empty.
+    ///
+    /// To revalidate results you kept, add
+    /// [`if_none_match`](Request::if_none_match) with their `ETag`.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::{SearchOptions, SearchType, SuggestionType};
+    ///
+    /// let client = smitebrain_api::Client::new();
+    ///
+    /// // Whatever "ach" names, with the API's defaults.
+    /// let results = client.search("ach", SearchOptions::default()).await?.data;
+    /// for found in &results.matches {
+    ///     match found.kind {
+    ///         SuggestionType::God => println!("god {} is {}", found.name, found.id),
+    ///         _ => println!("{:?} {} is {}", found.kind, found.name, found.id),
+    ///     }
+    /// }
+    /// if results.matches.is_empty() {
+    ///     for note in &results.notes {
+    ///         println!("{}", note.message);
+    ///     }
+    /// }
+    ///
+    /// // The five best items and relics with an anti-heal effect.
+    /// let options = SearchOptions::new()
+    ///     .types([SearchType::Item, SearchType::Relic])
+    ///     .limit(5);
+    /// let anti_heal = client.search("anti heal", options).await?.data;
+    /// for found in &anti_heal.matches {
+    ///     println!("{}: {:?}", found.name, found.excerpt);
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn search(
+        &self,
+        query: impl Into<String>,
+        options: SearchOptions,
+    ) -> Request<SearchResults> {
+        let mut query = vec![("q", query.into())];
+        if let Some(types) = options.types.filter(|types| !types.is_empty()) {
+            let types: Vec<&str> = types.iter().map(SearchType::as_str).collect();
+            query.push(("type", types.join(",")));
+        }
+        if let Some(limit) = options.limit {
+            query.push(("limit", limit.to_string()));
+        }
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        let decode: Decode<SearchResults> = |response| {
+            Box::pin(async {
+                let (matches, meta, response) = decode::<_, SearchMeta>(response).await?;
+                Ok(response.with_data(meta.into_results(matches)))
+            })
+        };
+        Request::new(self, "/v1/search", query, decode)
+    }
+
+    /// Fetch the name index: the ID, kind, slug and display name of every
+    /// god, item and aspect, without profiles or stats.
+    ///
+    /// Keep the result to resolve names to IDs offline, instead of calling
+    /// [`search`](Self::search) for each one. An aspect's row also names
+    /// the god it belongs to. [`NameEntry::kind`](crate::NameEntry::kind)
+    /// tells gods, aspects and the kinds of item apart.
+    ///
+    /// Set [`NamesOptions::release`] to pin the request to the release a
+    /// manifest named. Once the API moves to a newer release, a pinned
+    /// request fails with HTTP status 410: read the manifest again.
+    ///
+    /// To revalidate an index you kept, add
+    /// [`if_none_match`](Request::if_none_match) with its `ETag`.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::{NamesOptions, SuggestionType};
+    ///
+    /// let client = smitebrain_api::Client::new();
+    /// let names = client.names(NamesOptions::default()).await?.data;
+    ///
+    /// let typed = "achilles";
+    /// let god = names.iter().find(|entry| {
+    ///     entry.kind == SuggestionType::God && entry.name.eq_ignore_ascii_case(typed)
+    /// });
+    /// if let Some(god) = god {
+    ///     println!("{} is {}", god.name, god.id);
+    /// }
+    ///
+    /// // Pinned to the release the manifest names.
+    /// let manifest = client.manifest().await?;
+    /// let options = NamesOptions::new().release(manifest.release);
+    /// let pinned = client.names(options).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn names(&self, options: NamesOptions) -> Request<Vec<NameEntry>> {
+        let mut query = Vec::new();
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        self.get("/v1/names", query)
     }
 
     /// A request for an endpoint whose `meta` this crate reads only the
