@@ -15,6 +15,7 @@ use crate::{AspectStats, ItemType, RequestedItem, Role, RowCount, StatsSample, S
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
+#[non_exhaustive]
 pub enum ItemStatsSort {
     /// Highest use rate first. The API's default.
     UseRate,
@@ -53,6 +54,7 @@ impl ItemStatsSort {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[non_exhaustive]
 pub enum ItemSlotFilter {
     /// The starter slot.
     Starter,

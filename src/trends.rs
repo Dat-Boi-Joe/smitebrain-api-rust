@@ -18,6 +18,7 @@ use crate::{
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[non_exhaustive]
 pub enum RankTrendsOrder {
     /// Most games at Obsidian and above first. The API's default.
     Games,
@@ -199,6 +200,7 @@ pub struct RankTrend {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "kebab-case")]
+#[non_exhaustive]
 pub enum PatchTrendsOrder {
     /// Largest [`win_rate_delta`](PatchTrend::win_rate_delta) first: the
     /// biggest gains. The API's default.

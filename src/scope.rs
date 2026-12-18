@@ -12,6 +12,7 @@ use serde::{Deserialize, Serialize};
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[non_exhaustive]
 pub enum Rank {
     /// Obsidian and above (3,800 SR).
     Obsidian,
@@ -87,6 +88,7 @@ impl Role {
 /// assert_eq!(StatsWindow::Patch("ob49".to_owned()).as_str(), "ob49");
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
+#[non_exhaustive]
 pub enum StatsWindow {
     /// The patch that is live now.
     #[serde(rename = "current-patch")]

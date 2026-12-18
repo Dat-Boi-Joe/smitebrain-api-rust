@@ -3,15 +3,14 @@
 An unofficial async Rust client for the [SmiteBrain API](https://api.smitebrain.com/docs),
 which serves a read-only SMITE 2 catalogue and ranked Conquest stats. No API key is needed.
 
-> Early development. Every operation in the API's OpenAPI document is implemented: the API home and catalogue, the manifest, the god and item catalogues, god, item, aspect, matchup and counter-pick stats, rank and patch trends, recent builds, the patch list and rank ladder, search and the name index, problem reports (feedback) and media download. The API may still change before 1.0.
+Every operation in the API's OpenAPI document is implemented: the API home and catalogue, the manifest, the god and item catalogues, god, item, aspect, matchup and counter-pick stats, rank and patch trends, recent builds, the patch list and rank ladder, search and the name index, problem reports (feedback) and media download. The upstream API is still in
+beta; see [Versioning](#versioning) for what that means for upgrades.
 
 ## Usage
 
-Until the crate is published, depend on it from git:
-
 ```toml
 [dependencies]
-smitebrain-api = { git = "https://github.com/Dat-Boi-Joe/smitebrain-api-rust" }
+smitebrain-api = "1"
 ```
 
 ```rust
@@ -176,7 +175,7 @@ request.
 
 Every request carries a `User-Agent` naming this crate, its version and its
 repository, for example
-`smitebrain-api/0.1.0 (+https://github.com/Dat-Boi-Joe/smitebrain-api-rust)`,
+`smitebrain-api/1.0.0 (+https://github.com/Dat-Boi-Joe/smitebrain-api-rust)`,
 so the API operators can tell who is calling. Append your own application's
 name so it can be told apart from other users of the crate:
 
@@ -219,6 +218,42 @@ Stats come from SmiteBrain and are licensed CC BY 4.0. If you show them, credit
 
 This project is not affiliated with or endorsed by SmiteBrain or Hi-Rez Studios.
 SMITE game names, text and art belong to Hi-Rez Studios.
+
+## Versioning
+
+The crate follows [Semantic Versioning](https://semver.org). Within 1.x, an
+upgrade never breaks code that compiled against an earlier 1.x release.
+
+The SmiteBrain API is still in beta, so its responses may change. The crate is
+built to absorb most of that without a breaking release: response types ignore
+fields they do not know, enums that the API may extend keep an `Unknown`
+variant, and public structs and enums are `#[non_exhaustive]`, so new fields
+and variants arrive in minor releases. If the API removes or renames
+something the crate exposes, the fix is a new major version.
+
+Changes are listed in [CHANGELOG.md](CHANGELOG.md).
+
+## Releasing
+
+For maintainers. Pushing a tag such as `v1.0.0` runs the release workflow: it
+checks that the tag matches the version in `Cargo.toml`, runs every CI check
+and a packaging dry run, then publishes to crates.io and creates a GitHub
+release with the matching section of the changelog as its notes. Nothing is
+published if any step fails.
+
+1. Bump `version` in `Cargo.toml`, run `cargo build` to update `Cargo.lock`,
+   and add a section for the version to `CHANGELOG.md`.
+2. Merge that to `main`.
+3. Tag the merge commit and push the tag:
+
+   ```bash
+   git tag -a v1.0.0 -m "v1.0.0"
+   git push origin v1.0.0
+   ```
+
+The workflow publishes with the `CARGO_REGISTRY_TOKEN` secret of the
+`crates-io` environment. A published version cannot be deleted from crates.io,
+only yanked, so tag only when the release is ready.
 
 ## Contributing
 

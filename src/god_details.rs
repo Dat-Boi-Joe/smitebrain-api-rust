@@ -24,6 +24,7 @@ use crate::{GodStats, Role, RowCount, StatsSample, StatsWindow};
 /// ```
 #[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[non_exhaustive]
 pub enum RoleFilter {
     /// The god's main role: the one it was played in most at Obsidian and
     /// above over the last 30 days. If no main role is recorded, the API

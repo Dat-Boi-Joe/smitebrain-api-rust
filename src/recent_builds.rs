@@ -15,6 +15,7 @@ use crate::{ItemType, RankFloor, Role, RoleFilter, StatsWindow, WindowScope};
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[non_exhaustive]
 pub enum BuildResultFilter {
     /// Only builds from matches the god's team won.
     Win,

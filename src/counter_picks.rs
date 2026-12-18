@@ -150,6 +150,7 @@ pub enum OpponentsError {
 /// ```
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
+#[non_exhaustive]
 pub enum CounterPickOrder {
     /// Highest lower bound of the matchup win rate first: the picks that
     /// most reliably win against the opponents. The API's default.
