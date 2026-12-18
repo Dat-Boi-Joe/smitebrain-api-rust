@@ -7,10 +7,12 @@ use crate::god_details::{GodDetailsListMeta, GodStatsDetailMeta};
 use crate::item::{ItemMeta, path_segment};
 use crate::request::Decode;
 use crate::stats::GodStatsMeta;
+use crate::trends::{PatchTrendsMeta, RankTrendsMeta};
 use crate::{
     BulkGodDetailsOptions, Error, God, GodDetailsList, GodOptions, GodStatsDetail,
     GodStatsDetailOptions, GodStatsList, GodStatsOptions, GodsOptions, Item, ItemDetail,
-    ItemOptions, ItemsOptions, Manifest, Rank, Request, Response,
+    ItemOptions, ItemsOptions, Manifest, PatchTrends, PatchTrendsOptions, Rank, RankTrends,
+    RankTrendsOptions, Request, Response,
 };
 
 /// The production API, used unless [`ClientBuilder::base_url`] overrides it.
@@ -564,6 +566,147 @@ impl Client {
             query.push(("release", release));
         }
         self.get(path, query)
+    }
+
+    /// Fetch rank trends: how each god's results change from the lowest SR
+    /// band to the highest, for finding the gods that rise or fall with
+    /// rank.
+    ///
+    /// Each god comes with its results in three SR bands that do not overlap
+    /// (Obsidian only, Master only, Demigod and above), its results at the
+    /// three rank floors, and a
+    /// [`band_delta`](crate::RankTrend::band_delta): the top band's win rate
+    /// minus the bottom band's.
+    ///
+    /// The endpoint takes no rank. Everything in `options` is optional; what
+    /// is left out is not sent, so the API's defaults apply: all roles, the
+    /// last 30 days (not the current patch, as other stats default to), at
+    /// least 50 games in each end band for a band delta, every god, most
+    /// games first. Ordering by [`Rise`](crate::RankTrendsOrder::Rise) or
+    /// [`Fall`](crate::RankTrendsOrder::Fall) leaves out gods without a band
+    /// delta.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::{RankTrendsOptions, RankTrendsOrder, Role};
+    ///
+    /// let client = smitebrain_api::Client::new();
+    ///
+    /// // The ten mid laners that gain the most win rate at the top.
+    /// let options = RankTrendsOptions::new()
+    ///     .role(Role::Mid)
+    ///     .order(RankTrendsOrder::Rise)
+    ///     .limit(10);
+    /// let trends = client.rank_trends(options).await?;
+    /// for god in &trends.data.gods {
+    ///     let name = trends.data.names.get(&god.god).map_or("?", String::as_str);
+    ///     if let Some(delta) = god.band_delta {
+    ///         println!("{name}: {:+.1} points", delta * 100.0);
+    ///     }
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn rank_trends(&self, options: RankTrendsOptions) -> Request<RankTrends> {
+        let mut query = Vec::new();
+        if let Some(role) = &options.role {
+            query.push(("role", role.as_str().to_owned()));
+        }
+        if let Some(window) = &options.window {
+            query.push(("window", window.as_str().to_owned()));
+        }
+        if let Some(min_games) = options.min_games {
+            query.push(("minGames", min_games.to_string()));
+        }
+        if let Some(limit) = options.limit {
+            query.push(("limit", limit.to_string()));
+        }
+        if let Some(order) = options.order {
+            query.push(("order", order.as_str().to_owned()));
+        }
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        let decode: Decode<RankTrends> = |response| {
+            Box::pin(async {
+                let (gods, meta, response) = decode::<_, RankTrendsMeta>(response).await?;
+                Ok(response.with_data(meta.into_trends(gods)))
+            })
+        };
+        Request::new(self, "/v1/stats/ranks", query, decode)
+    }
+
+    /// Fetch patch trends: how each god's win rate and pick rate changed
+    /// from the previous patch to the current one, for finding the risers
+    /// and fallers of a patch.
+    ///
+    /// Each god comes with its record on both patches and the change
+    /// between them. A change is not a patch note: it can come from the
+    /// patch, from who plays the god, or from chance.
+    ///
+    /// The API requires `rank`. Everything in `options` is optional; what is
+    /// left out is not sent, so the API's defaults apply: all roles, every
+    /// god with at least 100 games on each patch, biggest win-rate gains
+    /// first. The endpoint takes no window. Set
+    /// [`god`](PatchTrendsOptions::god) to see one god even below the
+    /// minimum.
+    ///
+    /// When the previous patch has no stats the list is empty. While the
+    /// current patch's stats are not computed yet, the request fails with
+    /// HTTP status 503 and
+    /// [`ErrorCode::StatsPending`](crate::ErrorCode::StatsPending).
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::{PatchTrendsOptions, PatchTrendsOrder, Rank, RoleFilter};
+    ///
+    /// let client = smitebrain_api::Client::new();
+    ///
+    /// // The ten biggest win-rate drops at Master and above.
+    /// let options = PatchTrendsOptions::new()
+    ///     .order(PatchTrendsOrder::Fall)
+    ///     .limit(10);
+    /// let trends = client.patch_trends(Rank::Master, options).await?;
+    /// for god in &trends.data.gods {
+    ///     let name = trends.data.names.get(&god.god).map_or("?", String::as_str);
+    ///     if let Some(delta) = god.win_rate_delta {
+    ///         println!("{name}: {:+.1} points", delta * 100.0);
+    ///     }
+    /// }
+    ///
+    /// // One god in its main role, however few games it has.
+    /// let options = PatchTrendsOptions::new().god("Thor").role(RoleFilter::Main);
+    /// let thor = client.patch_trends(Rank::Master, options).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn patch_trends(&self, rank: Rank, options: PatchTrendsOptions) -> Request<PatchTrends> {
+        let mut query = vec![("rank", rank.as_str().to_owned())];
+        if let Some(role) = &options.role {
+            query.push(("role", role.as_str().to_owned()));
+        }
+        if let Some(god) = options.god {
+            query.push(("god", god));
+        }
+        if let Some(min_games) = options.min_games {
+            query.push(("minGames", min_games.to_string()));
+        }
+        if let Some(limit) = options.limit {
+            query.push(("limit", limit.to_string()));
+        }
+        if let Some(order) = options.order {
+            query.push(("order", order.as_str().to_owned()));
+        }
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        let decode: Decode<PatchTrends> = |response| {
+            Box::pin(async {
+                let (gods, meta, response) = decode::<_, PatchTrendsMeta>(response).await?;
+                Ok(response.with_data(meta.into_trends(gods)))
+            })
+        };
+        Request::new(self, "/v1/stats/patches", query, decode)
     }
 
     /// A request for an endpoint whose `meta` this crate reads only the
