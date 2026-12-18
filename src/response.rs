@@ -42,6 +42,12 @@ pub struct Response<T> {
     /// the server gave no lifetime.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_lifetime: Option<Duration>,
+    /// The response's `RateLimit-Policy` header, verbatim (for example
+    /// `"120;w=60"`), or `None` if the server sent none. It names the
+    /// request limit that applied to the call. The crate does not parse it
+    /// and does not throttle itself by it.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate_limit_policy: Option<String>,
 }
 
 impl<T> Response<T> {
@@ -51,6 +57,7 @@ impl<T> Response<T> {
             release,
             etag: etag(headers),
             cache_lifetime: cache_lifetime(headers),
+            rate_limit_policy: rate_limit_policy(headers),
         }
     }
 
@@ -61,6 +68,7 @@ impl<T> Response<T> {
             release: self.release,
             etag: self.etag,
             cache_lifetime: self.cache_lifetime,
+            rate_limit_policy: self.rate_limit_policy,
         }
     }
 }
@@ -126,6 +134,10 @@ pub struct NotModified {
     /// [`Response::cache_lifetime`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cache_lifetime: Option<Duration>,
+    /// The `RateLimit-Policy` header of the 304, verbatim, or `None` if the
+    /// server sent none. It reads like [`Response::rate_limit_policy`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub rate_limit_policy: Option<String>,
 }
 
 impl NotModified {
@@ -133,8 +145,17 @@ impl NotModified {
         Self {
             etag: etag(headers),
             cache_lifetime: cache_lifetime(headers),
+            rate_limit_policy: rate_limit_policy(headers),
         }
     }
+}
+
+/// The `RateLimit-Policy` header, verbatim.
+pub(crate) fn rate_limit_policy(headers: &HeaderMap) -> Option<String> {
+    headers
+        .get("ratelimit-policy")
+        .and_then(|value| value.to_str().ok())
+        .map(str::to_owned)
 }
 
 /// The `ETag` header, verbatim.

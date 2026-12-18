@@ -43,6 +43,10 @@ pub struct Media {
     /// `Cache-Control` header. The API lets images be cached for a day. It
     /// reads like [`Response::cache_lifetime`](crate::Response::cache_lifetime).
     pub cache_lifetime: Option<Duration>,
+    /// The response's `RateLimit-Policy` header, verbatim, or `None` if the
+    /// server sent none. It reads like
+    /// [`Response::rate_limit_policy`](crate::Response::rate_limit_policy).
+    pub rate_limit_policy: Option<String>,
 }
 
 /// A media download that has not been sent yet, made by
@@ -234,6 +238,7 @@ async fn read(response: reqwest::Response) -> Result<Media, Error> {
     let NotModified {
         etag,
         cache_lifetime,
+        rate_limit_policy,
     } = NotModified::new(response.headers());
     let bytes = response.bytes().await.map_err(Error::Transport)?;
     Ok(Media {
@@ -241,5 +246,6 @@ async fn read(response: reqwest::Response) -> Result<Media, Error> {
         content_type,
         etag,
         cache_lifetime,
+        rate_limit_policy,
     })
 }
