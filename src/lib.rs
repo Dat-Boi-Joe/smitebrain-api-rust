@@ -50,6 +50,7 @@ mod client;
 mod error;
 mod god;
 mod manifest;
+mod media;
 mod request;
 mod response;
 mod scope;
@@ -63,6 +64,7 @@ pub use god::{AttackRange, DamageType, God, GodStatus, GodsOptions, Resource};
 pub use manifest::{
     BulkUrls, License, Manifest, RankScope, SampleSize, Scopes, VersionTag, Window,
 };
+pub use media::{ConditionalMediaRequest, Media, MediaRequest, MediaRevalidated};
 pub use request::{ConditionalRequest, Request};
 pub use response::{NotModified, Response, Revalidated};
 pub use scope::{Rank, Role, StatsWindow};

@@ -190,6 +190,51 @@ impl Client {
         Request::new(self, "/v1/stats/gods", query, decode)
     }
 
+    /// Download an image by its URL, such as a god's
+    /// [`icon`](crate::God::icon).
+    ///
+    /// Pass a URL exactly as an API response gave it. It is requested as it
+    /// is: the base URL is not involved, and no path is built or rewritten.
+    /// The API asks clients to follow these URLs rather than construct
+    /// `/v1/media` paths. The URL must be absolute; anything else fails
+    /// with [`Error::Transport`] when the request is awaited.
+    ///
+    /// The result is the raw bytes with their content type, `ETag` and cache
+    /// lifetime. The API lets images be cached for a day, so keep what you
+    /// download; this crate caches nothing. To check a kept image without
+    /// downloading it again, add
+    /// [`if_none_match`](crate::MediaRequest::if_none_match) with its `ETag`.
+    ///
+    /// An image that does not exist fails with [`Error::Status`] and status
+    /// 404.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::{Client, GodsOptions, MediaRevalidated};
+    ///
+    /// let client = Client::new();
+    /// let gods = client.gods(GodsOptions::default()).await?;
+    /// let Some(url) = gods.data.iter().find_map(|god| god.icon.as_deref()) else {
+    ///     return Ok(());
+    /// };
+    ///
+    /// let icon = client.media(url).await?;
+    /// println!("{} bytes of {:?}", icon.bytes.len(), icon.content_type);
+    ///
+    /// // A day later: download it again only if it changed.
+    /// if let Some(etag) = icon.etag.clone() {
+    ///     match client.media(url).if_none_match(etag).await? {
+    ///         MediaRevalidated::Fresh(newer) => println!("{} new bytes", newer.bytes.len()),
+    ///         MediaRevalidated::NotModified(_) => println!("unchanged"),
+    ///     }
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn media(&self, url: impl AsRef<str>) -> crate::MediaRequest {
+        crate::MediaRequest::new(self.http_get(url.as_ref()))
+    }
+
     /// A request for an endpoint whose `meta` this crate reads only the
     /// release from.
     fn get<T: DeserializeOwned + Send + 'static>(
