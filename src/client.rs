@@ -18,14 +18,14 @@ use crate::stats::GodStatsMeta;
 use crate::trends::{PatchTrendsMeta, RankTrendsMeta};
 use crate::{
     ApiHome, AspectStatsList, AspectStatsOptions, BulkGodDetailsOptions, BulkRecentBuildsOptions,
-    CounterPickList, CounterPickOptions, Error, God, GodDetailsList, GodMatchups,
-    GodMatchupsOptions, GodOptions, GodRankStats, GodRankStatsOptions, GodRecentBuilds,
-    GodRecentBuildsOptions, GodStatsDetail, GodStatsDetailOptions, GodStatsList, GodStatsOptions,
-    FeedbackReceipt, FeedbackReport, GodsOptions, HomeOptions, Item, ItemDetail, ItemOptions, ItemStatsDetail, ItemStatsDetailOptions,
-    ItemStatsList, ItemStatsOptions, ItemsOptions, LadderRank, Manifest, NameEntry, NamesOptions,
-    Opponents, Patch, PatchTrends, PatchTrendsOptions, PatchesOptions, Rank, RankTrends,
-    RankTrendsOptions, RanksOptions, RecentBuildsList, Request, Response, Role, SearchOptions,
-    SearchResults, SearchType,
+    CounterPickList, CounterPickOptions, Error, FeedbackReceipt, FeedbackReport, God,
+    GodDetailsList, GodMatchups, GodMatchupsOptions, GodOptions, GodRankStats, GodRankStatsOptions,
+    GodRecentBuilds, GodRecentBuildsOptions, GodStatsDetail, GodStatsDetailOptions, GodStatsList,
+    GodStatsOptions, GodsOptions, HomeOptions, Item, ItemDetail, ItemOptions, ItemStatsDetail,
+    ItemStatsDetailOptions, ItemStatsList, ItemStatsOptions, ItemsOptions, LadderRank, Manifest,
+    NameEntry, NamesOptions, Opponents, Patch, PatchTrends, PatchTrendsOptions, PatchesOptions,
+    Rank, RankTrends, RankTrendsOptions, RanksOptions, RecentBuildsList, Request, Response, Role,
+    SearchOptions, SearchResults, SearchType,
 };
 
 /// The production API, used unless [`ClientBuilder::base_url`] overrides it.

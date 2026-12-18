@@ -44,7 +44,8 @@
 //!
 //! Nothing is retried unless you ask: [`ClientBuilder::retry`] takes a
 //! [`RetryPolicy`] that makes the client wait and send rate-limited and other
-//! retryable requests again, up to a maximum number of attempts.
+//! retryable requests again, up to a maximum number of attempts. A feedback
+//! report ([`Client::feedback`]) is never retried, so it cannot be filed twice.
 //!
 //! ```
 //! use smitebrain_api::{Client, RetryPolicy};

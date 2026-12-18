@@ -12,7 +12,8 @@ use wiremock::{Mock, MockServer, ResponseTemplate};
 
 const CATALOG: &str = include_str!("fixtures/api-catalog.json");
 const ETAG: &str = "\"04c5e488f6203aa72eb2cdd470fb06be43f3e55f015ec42626871682005d9b8f\"";
-const CONTENT_TYPE: &str = "application/linkset+json; profile=\"https://www.rfc-editor.org/info/rfc9727\"";
+const CONTENT_TYPE: &str =
+    "application/linkset+json; profile=\"https://www.rfc-editor.org/info/rfc9727\"";
 
 fn client_for(server: &MockServer) -> Client {
     Client::builder().base_url(server.uri()).build()
@@ -48,8 +49,14 @@ async fn the_catalog_decodes_without_a_release() {
     );
     assert_eq!(entry.service_desc[0].media_type, None);
     assert_eq!(entry.service_doc[0].href, "https://api.smitebrain.com/docs");
-    assert_eq!(entry.describedby[0].href, "https://api.smitebrain.com/llms.txt");
-    assert_eq!(entry.describedby[0].media_type.as_deref(), Some("text/plain"));
+    assert_eq!(
+        entry.describedby[0].href,
+        "https://api.smitebrain.com/llms.txt"
+    );
+    assert_eq!(
+        entry.describedby[0].media_type.as_deref(),
+        Some("text/plain")
+    );
 }
 
 #[tokio::test]

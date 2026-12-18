@@ -147,7 +147,10 @@ async fn a_report_that_breaks_a_limit_is_never_sent() {
     ));
 
     let long_summary = client
-        .feedback(FeedbackReport::new(FeedbackCategory::Other, "x".repeat(1001)))
+        .feedback(FeedbackReport::new(
+            FeedbackCategory::Other,
+            "x".repeat(1001),
+        ))
         .await
         .unwrap_err();
     assert!(matches!(
@@ -165,7 +168,10 @@ async fn a_report_that_breaks_a_limit_is_never_sent() {
         .unwrap_err();
     assert!(matches!(
         long_tool,
-        Error::InvalidFeedback(FeedbackError::TooLong { field: FeedbackField::Tool, .. })
+        Error::InvalidFeedback(FeedbackError::TooLong {
+            field: FeedbackField::Tool,
+            ..
+        })
     ));
 
     let long_route = client
@@ -174,7 +180,10 @@ async fn a_report_that_breaks_a_limit_is_never_sent() {
         .unwrap_err();
     assert!(matches!(
         long_route,
-        Error::InvalidFeedback(FeedbackError::TooLong { field: FeedbackField::Route, .. })
+        Error::InvalidFeedback(FeedbackError::TooLong {
+            field: FeedbackField::Route,
+            ..
+        })
     ));
 
     let long_details = client
@@ -225,7 +234,10 @@ async fn limits_count_characters_not_bytes() {
 
     // 1000 two-byte characters: over 1000 bytes, within 1000 characters.
     client_for(&server)
-        .feedback(FeedbackReport::new(FeedbackCategory::Other, "é".repeat(1000)))
+        .feedback(FeedbackReport::new(
+            FeedbackCategory::Other,
+            "é".repeat(1000),
+        ))
         .await
         .expect("limits are in characters");
 }
