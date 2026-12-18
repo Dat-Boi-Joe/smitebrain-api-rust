@@ -65,9 +65,9 @@ pub use error::{
 };
 pub use god::{AttackRange, DamageType, God, GodStatus, GodsOptions, Resource};
 pub use god_details::{
-    BulkGodDetailsOptions, EquipmentType, GodAspectStats, GodCoreItemStats, GodDetail,
-    GodDetailCounts, GodDetailsList, GodItemStats, GodStarterStats, GodStatsDetail,
-    GodStatsDetailOptions, MatchupStats, RoleFilter,
+    BulkGodDetailsOptions, GodAspectStats, GodCoreItemStats, GodDetail, GodDetailCounts,
+    GodDetailsList, GodItemStats, GodStarterStats, GodStatsDetail, GodStatsDetailOptions,
+    MatchupStats, RoleFilter,
 };
 pub use god_profile::{
     Ability, AbilityCost, AbilityKind, AbilityScaling, AbilityValue, BaseStat, GodAspect,

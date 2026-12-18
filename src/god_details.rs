@@ -6,6 +6,8 @@ use std::collections::BTreeMap;
 
 use serde::{Deserialize, Serialize};
 
+use crate::ItemType;
+
 use crate::{GodStats, Role, RowCount, StatsSample, StatsWindow};
 
 /// Which role's games to count for one god: a named role, or whichever role
@@ -417,55 +419,11 @@ pub struct GodCoreItemStats {
     pub use_rate: Option<f64>,
     /// What the catalogue says the item is. The API calls this field `type`.
     #[serde(rename = "type")]
-    pub kind: EquipmentType,
+    pub kind: ItemType,
     /// Shop tier. Tier 3 items are finished; lower tiers are components.
     /// `None` means the shop assigns the item no tier.
     #[serde(default)]
     pub tier: Option<u32>,
-}
-
-/// The kind of equipment a catalogue entry is.
-///
-/// ```
-/// assert_eq!(smitebrain_api::EquipmentType::GodItem.as_str(), "god-item");
-/// ```
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-#[non_exhaustive]
-pub enum EquipmentType {
-    /// An ordinary shop item.
-    Item,
-    /// A starter item.
-    Starter,
-    /// A relic.
-    Relic,
-    /// A curio.
-    Curio,
-    /// A consumable.
-    Consumable,
-    /// An item that belongs to one god.
-    GodItem,
-    /// An aspect.
-    Aspect,
-    /// A type this version of the crate does not know, as the API sent it.
-    #[serde(untagged)]
-    Unknown(String),
-}
-
-impl EquipmentType {
-    /// The value the API uses for this type, such as `"god-item"`.
-    pub fn as_str(&self) -> &str {
-        match self {
-            Self::Item => "item",
-            Self::Starter => "starter",
-            Self::Relic => "relic",
-            Self::Curio => "curio",
-            Self::Consumable => "consumable",
-            Self::GodItem => "god-item",
-            Self::Aspect => "aspect",
-            Self::Unknown(kind) => kind,
-        }
-    }
 }
 
 /// A god's results against one enemy god.

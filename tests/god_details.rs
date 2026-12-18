@@ -24,7 +24,7 @@
 use std::time::Duration;
 
 use smitebrain_api::{
-    BulkGodDetailsOptions, Client, EquipmentType, GodStatsDetailOptions, Rank, Revalidated, Role,
+    BulkGodDetailsOptions, Client, GodStatsDetailOptions, ItemType, Rank, Revalidated, Role,
     RoleFilter, StatsWindow,
 };
 use wiremock::matchers::{header, method, path};
@@ -244,7 +244,7 @@ async fn god_stats_detail_lists_items_by_slot() {
     assert_eq!(core.win_rate_lower_bound, Some(0.3851));
     assert_eq!(core.win_rate_upper_bound, Some(0.652));
     assert_eq!(core.use_rate, Some(0.5618));
-    assert_eq!(core.kind, EquipmentType::Item);
+    assert_eq!(core.kind, ItemType::Item);
     assert_eq!(core.tier, Some(3));
 }
 
@@ -586,12 +586,9 @@ async fn god_stats_detail_tolerates_unknown_fields_unknown_enum_values_and_nulls
     assert_eq!(god.starters[0].upgrades_to, None);
     assert!(god.relics.is_empty());
     assert_eq!(god.curios[0].win_rate_upper_bound, None);
-    assert_eq!(
-        god.core[0].kind,
-        EquipmentType::Unknown("trinket".to_owned())
-    );
+    assert_eq!(god.core[0].kind, ItemType::Unknown("trinket".to_owned()));
     assert_eq!(god.core[0].tier, None);
-    assert_eq!(god.core[1].kind, EquipmentType::GodItem);
+    assert_eq!(god.core[1].kind, ItemType::GodItem);
     assert_eq!(god.core[1].tier, Some(0));
     assert_eq!(god.matchups[0].delta, None);
     assert_eq!(god.matchups[0].opponent_role, None);
@@ -695,7 +692,7 @@ async fn bulk_god_details_carry_each_gods_totals_aspects_items_and_matchups() {
     assert_eq!(most_played.curios[0].item, "item_221");
     assert_eq!(most_played.curios[0].games, 333);
     assert_eq!(most_played.core[0].item, "item_103");
-    assert_eq!(most_played.core[0].kind, EquipmentType::Item);
+    assert_eq!(most_played.core[0].kind, ItemType::Item);
     assert_eq!(most_played.core[0].tier, Some(3));
     assert_eq!(most_played.matchups[0].opponent, "god_46");
     assert_eq!(most_played.matchups[0].delta, Some(0.0033));
@@ -963,10 +960,7 @@ async fn bulk_god_details_tolerate_unknown_fields_and_unknown_enum_values() {
     assert_eq!(god.totals.averages.kills, Some(1.0));
     assert_eq!(god.totals.averages.deaths, None);
     assert_eq!(god.unknown_aspect_games, 1);
-    assert_eq!(
-        god.core[0].kind,
-        EquipmentType::Unknown("trinket".to_owned())
-    );
+    assert_eq!(god.core[0].kind, ItemType::Unknown("trinket".to_owned()));
     assert_eq!(god.core[0].tier, Some(4));
     assert_eq!(
         god.matchups[0].opponent_role,

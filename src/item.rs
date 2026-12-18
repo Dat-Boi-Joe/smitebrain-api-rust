@@ -222,6 +222,26 @@ pub enum ItemType {
     Unknown(String),
 }
 
+impl ItemType {
+    /// The value the API uses for this kind, such as `"god-item"`.
+    ///
+    /// ```
+    /// assert_eq!(smitebrain_api::ItemType::GodItem.as_str(), "god-item");
+    /// ```
+    pub fn as_str(&self) -> &str {
+        match self {
+            Self::Item => "item",
+            Self::Starter => "starter",
+            Self::Relic => "relic",
+            Self::Curio => "curio",
+            Self::Consumable => "consumable",
+            Self::GodItem => "god-item",
+            Self::Aspect => "aspect",
+            Self::Unknown(kind) => kind,
+        }
+    }
+}
+
 /// One stat bonus an [`Item`] grants.
 ///
 /// ```no_run
