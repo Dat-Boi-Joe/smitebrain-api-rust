@@ -3,10 +3,15 @@ use std::borrow::Cow;
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
+use crate::aspect_stats::AspectStatsMeta;
+use crate::counter_picks::CounterPickMeta;
 use crate::god_details::{GodDetailsListMeta, GodStatsDetailMeta};
 use crate::item::{ItemMeta, path_segment};
 use crate::request::Decode;
 use crate::stats::GodStatsMeta;
+use crate::{
+    AspectStatsList, AspectStatsOptions, CounterPickList, CounterPickOptions, Opponents, Role,
+};
 use crate::{
     BulkGodDetailsOptions, Error, God, GodDetailsList, GodOptions, GodStatsDetail,
     GodStatsDetailOptions, GodStatsList, GodStatsOptions, GodsOptions, Item, ItemDetail,
@@ -564,6 +569,169 @@ impl Client {
             query.push(("release", release));
         }
         self.get(path, query)
+    }
+
+    /// Fetch aspect stats: how each god performs with its aspect, next to how
+    /// the same god performs without it, to show whether the aspect is worth
+    /// taking.
+    ///
+    /// Each [`AspectStats`](crate::AspectStats) row carries the record with
+    /// the aspect, the record without it and the `delta` between the two win
+    /// rates. Check the games on both sides before quoting a delta: an
+    /// aspect few players take makes for a small sample.
+    ///
+    /// The API requires `rank`. Everything in `options` is optional; what is
+    /// left out is not sent, so the API's defaults apply: every god, all
+    /// roles, the current patch, most used first, and every aspect.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::{AspectStatsOptions, AspectStatsOrder, Rank, RoleFilter};
+    ///
+    /// let client = smitebrain_api::Client::new();
+    ///
+    /// // The aspects that help most at Master and above.
+    /// let options = AspectStatsOptions::new().order(AspectStatsOrder::Best);
+    /// let aspects = client.aspect_stats(Rank::Master, options).await?;
+    /// let name = |id: &str| aspects.data.names.get(id).map_or("?", String::as_str).to_owned();
+    /// for row in &aspects.data.aspects {
+    ///     println!(
+    ///         "{} ({}): {:?} over {} games, {:?} over {} games without it, delta {:?}",
+    ///         name(&row.aspect),
+    ///         name(&row.god),
+    ///         row.win_rate,
+    ///         row.games,
+    ///         row.without_aspect.win_rate,
+    ///         row.without_aspect.games,
+    ///         row.delta,
+    ///     );
+    /// }
+    ///
+    /// // One god's aspect, in that god's main role.
+    /// let options = AspectStatsOptions::new().god("Thor").role(RoleFilter::Main);
+    /// let thor = client.aspect_stats(Rank::Master, options).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn aspect_stats(
+        &self,
+        rank: Rank,
+        options: AspectStatsOptions,
+    ) -> Request<AspectStatsList> {
+        let mut query = vec![("rank", rank.as_str().to_owned())];
+        if let Some(role) = &options.role {
+            query.push(("role", role.as_str().to_owned()));
+        }
+        if let Some(window) = &options.window {
+            query.push(("window", window.as_str().to_owned()));
+        }
+        if let Some(god) = options.god {
+            query.push(("god", god));
+        }
+        if let Some(order) = options.order {
+            query.push(("order", order.as_str().to_owned()));
+        }
+        if let Some(min_games) = options.min_games {
+            query.push(("minGames", min_games.to_string()));
+        }
+        if let Some(limit) = options.limit {
+            query.push(("limit", limit.to_string()));
+        }
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        let decode: Decode<AspectStatsList> = |response| {
+            Box::pin(async {
+                let (aspects, meta, response) = decode::<_, AspectStatsMeta>(response).await?;
+                Ok(response.with_data(meta.into_list(aspects)))
+            })
+        };
+        Request::new(self, "/v1/stats/aspects", query, decode)
+    }
+
+    /// Find the best picks for a role against one to five named opponents:
+    /// the question a counter-pick or draft tool asks.
+    ///
+    /// Each [`CounterPick`](crate::CounterPick) is a god with its own record
+    /// in `role`, its record against each named opponent in `matchups`, and
+    /// in `against` the figures it is ranked by: the win rate, its bounds
+    /// and the number of games of the matchup with the fewest games. An
+    /// opponent counts whatever role it is played in.
+    ///
+    /// The API requires all three arguments. `rank` is the rank floor,
+    /// `role` is the role of the god to pick, and `opponents` holds the
+    /// enemy gods. [`Opponents`] can only hold one to five gods, so the
+    /// bound is checked when it is built, with
+    /// [`Opponents::new`], and not by this method.
+    ///
+    /// Everything in `options` is optional; what is left out is not sent,
+    /// so the API's defaults apply: the last 30 days (not the current
+    /// patch), best first, at least 30 games against each opponent, and
+    /// every pick.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), Box<dyn std::error::Error>> {
+    /// use smitebrain_api::{CounterPickOptions, CounterPickOrder, Opponents, Rank, Role};
+    ///
+    /// let client = smitebrain_api::Client::new();
+    ///
+    /// // The enemy team has picked these three. Who do I play in mid?
+    /// let opponents = Opponents::new(["Thor", "Anubis", "Ymir"])?;
+    /// let picks = client
+    ///     .counter_picks(Rank::Master, Role::Mid, opponents.clone(), CounterPickOptions::default())
+    ///     .await?;
+    /// for pick in &picks.data.picks {
+    ///     let name = picks.data.names.get(&pick.god).map_or("?", String::as_str);
+    ///     println!(
+    ///         "{name}: {:?} over {} games (at least {:?})",
+    ///         pick.against.win_rate, pick.against.games, pick.against.win_rate_lower_bound,
+    ///     );
+    /// }
+    ///
+    /// // The five picks that gain the most over their usual win rate.
+    /// let options = CounterPickOptions::new()
+    ///     .order(CounterPickOrder::Delta)
+    ///     .limit(5);
+    /// let picks = client
+    ///     .counter_picks(Rank::Master, Role::Mid, opponents, options)
+    ///     .await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn counter_picks(
+        &self,
+        rank: Rank,
+        role: Role,
+        opponents: Opponents,
+        options: CounterPickOptions,
+    ) -> Request<CounterPickList> {
+        let mut query = vec![
+            ("rank", rank.as_str().to_owned()),
+            ("role", role.as_str().to_owned()),
+            ("opponent", opponents.to_query_value()),
+        ];
+        if let Some(window) = &options.window {
+            query.push(("window", window.as_str().to_owned()));
+        }
+        if let Some(order) = options.order {
+            query.push(("order", order.as_str().to_owned()));
+        }
+        if let Some(min_games) = options.min_games {
+            query.push(("minGames", min_games.to_string()));
+        }
+        if let Some(limit) = options.limit {
+            query.push(("limit", limit.to_string()));
+        }
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        let decode: Decode<CounterPickList> = |response| {
+            Box::pin(async {
+                let (picks, meta, response) = decode::<_, CounterPickMeta>(response).await?;
+                Ok(response.with_data(meta.into_list(picks)))
+            })
+        };
+        Request::new(self, "/v1/stats/matchups", query, decode)
     }
 
     /// A request for an endpoint whose `meta` this crate reads only the
