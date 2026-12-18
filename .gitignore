@@ -1,0 +1,4 @@
+/target/
+
+# Specs, tickets and design documents stay local
+/planning/

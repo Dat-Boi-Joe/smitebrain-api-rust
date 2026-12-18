@@ -1,0 +1,20 @@
+[package]
+name = "smitebrain-api"
+version = "0.1.0"
+edition = "2024"
+description = "Unofficial async Rust client for the SmiteBrain API (SMITE 2 catalogue and ranked Conquest stats)"
+license = "MIT OR Apache-2.0"
+repository = "https://github.com/Dat-Boi-Joe/smitebrain-api-rust"
+readme = "README.md"
+keywords = ["smite", "smite2", "smitebrain", "api", "client"]
+categories = ["api-bindings", "asynchronous"]
+exclude = ["/planning", "/.github"]
+
+[dependencies]
+reqwest = { version = "0.13", features = ["json"] }
+serde = { version = "1", features = ["derive"] }
+thiserror = "2"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt-multi-thread"] }
+wiremock = "0.6"
