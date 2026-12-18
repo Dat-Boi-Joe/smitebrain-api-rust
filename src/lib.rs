@@ -56,7 +56,9 @@
 //! licensed CC BY 4.0: credit "Stats by smitebrain" with a link to
 //! <https://smitebrain.com>. Game names, text and art belong to Hi-Rez Studios.
 
+mod aspect_stats;
 mod client;
+mod counter_picks;
 mod error;
 mod god;
 mod god_details;
@@ -77,7 +79,14 @@ mod search;
 mod stats;
 mod trends;
 
+pub use aspect_stats::{
+    AspectStats, AspectStatsList, AspectStatsOptions, AspectStatsOrder, NoAspectStats,
+};
 pub use client::{Client, ClientBuilder, DEFAULT_BASE_URL, DEFAULT_USER_AGENT};
+pub use counter_picks::{
+    CounterPick, CounterPickList, CounterPickOpponent, CounterPickOptions, CounterPickOrder,
+    CounterPickRecord, Opponents, OpponentsError,
+};
 pub use error::{
     ApiError, Error, ErrorCode, InvalidParam, InvalidParamReason, Suggestion, SuggestionType,
 };

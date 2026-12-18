@@ -1,0 +1,1 @@
+{"title":"Missing parameter","status":400,"code":"missing_parameter","detail":"role is required. Use solo, jungle, mid, carry or support.","invalidParams":[{"name":"role","reason":"missing","allowed":["solo","jungle","mid","carry","support"]}],"retryable":false,"type":"https://api.smitebrain.com/docs/errors.md#missing-parameter"}
