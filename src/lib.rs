@@ -66,6 +66,7 @@ mod god_ranks;
 mod item;
 mod manifest;
 mod media;
+mod recent_builds;
 mod reference;
 mod request;
 mod response;
@@ -103,6 +104,11 @@ pub use manifest::{
     BulkUrls, License, Manifest, RankScope, SampleSize, Scopes, VersionTag, Window,
 };
 pub use media::{ConditionalMediaRequest, Media, MediaRequest, MediaRevalidated};
+pub use recent_builds::{
+    BuildCount, BuildEquipment, BuildRankScope, BuildResult, BuildResultFilter, BuildScope,
+    BuildSlot, BuildWindow, BulkRecentBuildsOptions, GodBuilds, GodRecentBuilds,
+    GodRecentBuildsOptions, RecentBuild, RecentBuildsList,
+};
 pub use reference::{LadderRank, Patch, PatchesOptions, RanksOptions, StatsRank};
 pub use request::{ConditionalRequest, Request};
 pub use response::{NotModified, Response, Revalidated};

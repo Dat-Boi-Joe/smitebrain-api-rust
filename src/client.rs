@@ -7,17 +7,19 @@ use crate::god_details::{GodDetailsListMeta, GodStatsDetailMeta};
 use crate::god_matchups::{GodMatchupsData, GodMatchupsMeta};
 use crate::god_ranks::{GodRankStatsData, GodRankStatsMeta};
 use crate::item::{ItemMeta, path_segment};
+use crate::recent_builds::BuildsMeta;
 use crate::request::Decode;
 use crate::retry::RetryPolicy;
 use crate::search::SearchMeta;
 use crate::stats::GodStatsMeta;
 use crate::trends::{PatchTrendsMeta, RankTrendsMeta};
 use crate::{
-    BulkGodDetailsOptions, Error, God, GodDetailsList, GodMatchups, GodMatchupsOptions, GodOptions,
-    GodRankStats, GodRankStatsOptions, GodStatsDetail, GodStatsDetailOptions, GodStatsList,
-    GodStatsOptions, GodsOptions, Item, ItemDetail, ItemOptions, ItemsOptions, LadderRank,
-    Manifest, NameEntry, NamesOptions, Patch, PatchTrends, PatchTrendsOptions, PatchesOptions,
-    Rank, RankTrends, RankTrendsOptions, RanksOptions, Request, Response, SearchOptions,
+    BulkGodDetailsOptions, BulkRecentBuildsOptions, Error, God, GodDetailsList, GodMatchups,
+    GodMatchupsOptions, GodOptions, GodRankStats, GodRankStatsOptions, GodRecentBuilds,
+    GodRecentBuildsOptions, GodStatsDetail, GodStatsDetailOptions, GodStatsList, GodStatsOptions,
+    GodsOptions, Item, ItemDetail, ItemOptions, ItemsOptions, LadderRank, Manifest, NameEntry,
+    NamesOptions, Patch, PatchTrends, PatchTrendsOptions, PatchesOptions, Rank, RankTrends,
+    RankTrendsOptions, RanksOptions, RecentBuildsList, Request, Response, SearchOptions,
     SearchResults, SearchType,
 };
 
@@ -1119,6 +1121,171 @@ impl Client {
             })
         };
         Request::new(self, "/v1/stats/patches", query, decode)
+    }
+
+    /// Fetch the recent builds of every god in one call: what players ended
+    /// real ranked Conquest matches holding, grouped by god.
+    ///
+    /// This is a large response (about 12 MB at Master and above) and counts
+    /// toward the bulk limit of 30 requests per minute, which it shares with
+    /// the other bulk endpoints. Keep the result rather than fetching it
+    /// repeatedly; to check a kept one without downloading it again, add
+    /// [`if_none_match`](Request::if_none_match) with its `ETag`. For one
+    /// god, use [`god_recent_builds`](Self::god_recent_builds) instead.
+    ///
+    /// The API requires `rank`. Everything in `options` is optional; what is
+    /// left out is not sent, so the API's defaults apply: all roles and the
+    /// last 30 days. The API keeps only the newest builds per god, rank and
+    /// role, and none older than 30 days.
+    ///
+    /// Each [`RecentBuild`](crate::RecentBuild) lists its equipment in
+    /// display order (aspect, starter, relic, main inventory by position,
+    /// curios), not in the order it was bought, which the API does not know.
+    ///
+    /// The manifest lists a URL for this endpoint per rank, under
+    /// [`BulkUrls::recent_builds`](crate::BulkUrls::recent_builds). This
+    /// method makes the same request when given that rank and the manifest's
+    /// release as the pin. Once the API moves to a newer release, a pinned
+    /// request fails with HTTP status 410: read the manifest again.
+    ///
+    /// Before the builds of a release are published, the API answers with
+    /// HTTP status 503 and
+    /// [`ErrorCode::BuildsPending`](crate::ErrorCode::BuildsPending).
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::{BulkRecentBuildsOptions, Rank, Role, StatsWindow};
+    ///
+    /// let client = smitebrain_api::Client::new();
+    ///
+    /// // Every god at Master and above, with the API's defaults.
+    /// let builds = client
+    ///     .bulk_recent_builds(Rank::Master, BulkRecentBuildsOptions::default())
+    ///     .await?;
+    /// for god in &builds.data.gods {
+    ///     let name = builds.data.names.get(&god.god).map_or("?", String::as_str);
+    ///     println!("{name}: {} builds", god.builds.len());
+    /// }
+    ///
+    /// // Supports only, over the last week, pinned to the manifest's release.
+    /// let manifest = client.manifest().await?;
+    /// let options = BulkRecentBuildsOptions::new()
+    ///     .role(Role::Support)
+    ///     .window(StatsWindow::Days7)
+    ///     .release(manifest.release);
+    /// let supports = client.bulk_recent_builds(Rank::Master, options).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn bulk_recent_builds(
+        &self,
+        rank: Rank,
+        options: BulkRecentBuildsOptions,
+    ) -> Request<RecentBuildsList> {
+        let mut query = vec![("rank", rank.as_str().to_owned())];
+        if let Some(role) = &options.role {
+            query.push(("role", role.as_str().to_owned()));
+        }
+        if let Some(window) = &options.window {
+            query.push(("window", window.as_str().to_owned()));
+        }
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        let decode: Decode<RecentBuildsList> = |response| {
+            Box::pin(async {
+                let (gods, meta, response) = decode::<_, BuildsMeta>(response).await?;
+                Ok(response.with_data(meta.into_list(gods)))
+            })
+        };
+        Request::new(self, "/v1/recent-builds", query, decode)
+    }
+
+    /// Fetch one god's recent builds: what players ended real ranked
+    /// Conquest matches holding on that god, newest first.
+    ///
+    /// `god` identifies the god. Prefer its ID (`"god_87"`), which never
+    /// changes; a slug (`"thor"`, current or reserved) and the display name
+    /// (`"Thor"`, `"Hua Mulan"`) work too, as does a partial name when it
+    /// matches whole words of exactly one god. Matching ignores case. The
+    /// identifier is percent-encoded for you, and it must not be empty. An
+    /// identifier that matches no god fails with HTTP status 404.
+    ///
+    /// The API requires `rank`. Everything in `options` is optional; what is
+    /// left out is not sent, so the API's defaults apply: all roles, the
+    /// last 30 days, wins and losses, and every kept build. The API keeps
+    /// only the newest builds per god, rank and role, and none older than 30
+    /// days.
+    ///
+    /// Each [`RecentBuild`](crate::RecentBuild) lists its equipment in
+    /// display order (aspect, starter, relic, main inventory by position,
+    /// curios), not in the order it was bought, which the API does not know.
+    ///
+    /// Set [`GodRecentBuildsOptions::release`] to pin the request to the
+    /// release a manifest named. Once the API moves to a newer release, a
+    /// pinned request fails with HTTP status 410: read the manifest again.
+    /// Before the builds of a release are published, the API answers with
+    /// HTTP status 503 and
+    /// [`ErrorCode::BuildsPending`](crate::ErrorCode::BuildsPending).
+    ///
+    /// To revalidate builds you kept, add
+    /// [`if_none_match`](Request::if_none_match) with their `ETag`.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::{BuildResultFilter, GodRecentBuildsOptions, Rank, RoleFilter};
+    ///
+    /// let client = smitebrain_api::Client::new();
+    ///
+    /// // Loki's four newest winning builds in his main role.
+    /// let options = GodRecentBuildsOptions::new()
+    ///     .role(RoleFilter::Main)
+    ///     .result(BuildResultFilter::Win)
+    ///     .limit(4);
+    /// let loki = client.god_recent_builds("Loki", Rank::Master, options).await?;
+    /// let name = |id: &str| loki.data.names.get(id).map_or("?", String::as_str).to_owned();
+    /// for build in &loki.data.builds {
+    ///     println!("{} ({}, {:?})", build.played_on, build.role.as_str(), build.patch);
+    ///     for equipment in &build.equipment {
+    ///         match &equipment.item {
+    ///             Some(item) => println!("  {}: {}", equipment.slot.as_str(), name(item)),
+    ///             None => println!("  {}: not identified", equipment.slot.as_str()),
+    ///         }
+    ///     }
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn god_recent_builds(
+        &self,
+        god: impl AsRef<str>,
+        rank: Rank,
+        options: GodRecentBuildsOptions,
+    ) -> Request<GodRecentBuilds> {
+        let mut query = vec![("rank", rank.as_str().to_owned())];
+        if let Some(role) = &options.role {
+            query.push(("role", role.as_str().to_owned()));
+        }
+        if let Some(window) = &options.window {
+            query.push(("window", window.as_str().to_owned()));
+        }
+        if let Some(result) = options.result {
+            query.push(("result", result.as_str().to_owned()));
+        }
+        if let Some(limit) = options.limit {
+            query.push(("limit", limit.to_string()));
+        }
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        let decode: Decode<GodRecentBuilds> = |response| {
+            Box::pin(async {
+                let (data, meta, response) = decode::<_, BuildsMeta>(response).await?;
+                Ok(response.with_data(meta.into_god_builds(data)))
+            })
+        };
+        let path = format!("/v1/recent-builds/{}", path_segment(god.as_ref()));
+        Request::new(self, path, query, decode)
     }
 
     /// A request for an endpoint whose `meta` this crate reads only the
