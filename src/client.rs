@@ -1,10 +1,12 @@
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
+use crate::item::{ItemMeta, path_segment};
 use crate::request::Decode;
 use crate::stats::GodStatsMeta;
 use crate::{
-    Error, God, GodStatsList, GodStatsOptions, GodsOptions, Manifest, Rank, Request, Response,
+    Error, God, GodStatsList, GodStatsOptions, GodsOptions, Item, ItemDetail, ItemOptions,
+    ItemsOptions, Manifest, Rank, Request, Response,
 };
 
 /// The production API, used unless [`ClientBuilder::base_url`] overrides it.
@@ -188,6 +190,109 @@ impl Client {
             })
         };
         Request::new(self, "/v1/stats/gods", query, decode)
+    }
+
+    /// Fetch the full item catalogue in one call: every shop item, starter,
+    /// relic, curio, consumable, god-specific item and aspect, plus the
+    /// reserved identity of items removed from the game.
+    ///
+    /// This is a large response (about 300 kB) and counts toward the bulk
+    /// limit of 30 requests per minute, so keep the result rather than
+    /// fetching it repeatedly. To check a kept catalogue without downloading
+    /// it again, add [`if_none_match`](Request::if_none_match) with its
+    /// `ETag`. For one item, use [`item`](Self::item).
+    ///
+    /// Set [`ItemsOptions::release`] to pin the request to the release a
+    /// manifest named, so that it belongs to the same data set as other
+    /// requests pinned to it. Once the API moves to a newer release, a pinned
+    /// request fails with HTTP status 410: read the manifest again.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::{ItemStatus, ItemsOptions};
+    ///
+    /// let client = smitebrain_api::Client::new();
+    /// let items = client.items(ItemsOptions::default()).await?;
+    /// println!("release {}", items.release);
+    /// for item in &items.data {
+    ///     if item.status == ItemStatus::Active {
+    ///         println!("{} {} {:?} {:?}", item.id, item.name, item.item_type, item.icon);
+    ///     }
+    /// }
+    ///
+    /// // The same catalogue, pinned to the release the manifest names.
+    /// let manifest = client.manifest().await?;
+    /// let pinned = ItemsOptions::new().release(manifest.release);
+    /// let items = client.items(pinned).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn items(&self, options: ItemsOptions) -> Request<Vec<Item>> {
+        let mut query = Vec::new();
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        self.get("/v1/items", query)
+    }
+
+    /// Fetch one item: its cost, stats, direct recipe steps and icon, with
+    /// the display names of the items its recipe refers to.
+    ///
+    /// `item` identifies the item the way the API allows: an item ID
+    /// (`"item_11"`) or aspect ID (`"aspect_14"`), a current or reserved
+    /// slug (`"bloodforge"`), the exact display name (`"Bloodforge"`), or a
+    /// whole-word part of a name that matches only one item. Matching
+    /// ignores case. It is sent as one percent-encoded path segment, so
+    /// pass names as they are written, spaces and apostrophes included. IDs
+    /// are the stable choice: they survive renames.
+    ///
+    /// When a partial name was matched, [`ItemDetail::requested`] says what
+    /// it resolved to. An identifier that matches no item fails with HTTP
+    /// status 404.
+    ///
+    /// Set [`ItemOptions::release`] to pin the request to the release a
+    /// manifest named. Once the API moves to a newer release, a pinned
+    /// request fails with HTTP status 410: read the manifest again.
+    ///
+    /// To revalidate an item you kept, add
+    /// [`if_none_match`](Request::if_none_match) with its `ETag`.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::ItemOptions;
+    ///
+    /// let client = smitebrain_api::Client::new();
+    /// let response = client.item("item_2", ItemOptions::default()).await?;
+    /// let item = &response.data.item;
+    /// println!("{} costs {:?} gold, icon {:?}", item.name, item.cost, item.icon);
+    /// for stat in &item.stats {
+    ///     println!("  {} {} ({:?})", stat.value, stat.label, stat.unit);
+    /// }
+    /// for id in &item.builds_from {
+    ///     let name = response.data.names.get(id).map_or("?", String::as_str);
+    ///     println!("  built from {name}");
+    /// }
+    ///
+    /// // By display name, pinned to the release the manifest names.
+    /// let manifest = client.manifest().await?;
+    /// let pinned = ItemOptions::new().release(manifest.release);
+    /// let bloodforge = client.item("Bloodforge", pinned).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn item(&self, item: &str, options: ItemOptions) -> Request<ItemDetail> {
+        let mut query = Vec::new();
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        let decode: Decode<ItemDetail> = |response| {
+            Box::pin(async {
+                let (item, meta, response) = decode::<Item, ItemMeta>(response).await?;
+                Ok(response.with_data(meta.into_detail(item)))
+            })
+        };
+        let path = format!("/v1/items/{}", path_segment(item));
+        Request::new(self, path, query, decode)
     }
 
     /// A request for an endpoint whose `meta` this crate reads only the

@@ -45,6 +45,7 @@
 mod client;
 mod error;
 mod god;
+mod item;
 mod manifest;
 mod request;
 mod response;
@@ -54,6 +55,10 @@ mod stats;
 pub use client::{Client, ClientBuilder, DEFAULT_BASE_URL, DEFAULT_USER_AGENT};
 pub use error::Error;
 pub use god::{AttackRange, DamageType, God, GodStatus, GodsOptions, Resource};
+pub use item::{
+    Item, ItemDetail, ItemOptions, ItemShop, ItemStat, ItemStatus, ItemType, ItemsOptions,
+    RequestedItem, StatUnit,
+};
 pub use manifest::{
     BulkUrls, License, Manifest, RankScope, SampleSize, Scopes, VersionTag, Window,
 };

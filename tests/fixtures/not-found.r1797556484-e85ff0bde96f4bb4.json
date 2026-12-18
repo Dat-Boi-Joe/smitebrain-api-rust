@@ -1,0 +1,1 @@
+{"title":"Not found","status":404,"code":"not_found","detail":"No god matches \"god_999999\". Try /v1/search?q=god_999999.","suggestions":[],"retryable":false,"type":"https://api.smitebrain.com/docs/errors.md#not-found"}
