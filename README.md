@@ -3,7 +3,7 @@
 An unofficial async Rust client for the [SmiteBrain API](https://api.smitebrain.com/docs),
 which serves a read-only SMITE 2 catalogue and ranked Conquest stats. No API key is needed.
 
-> Early development: only the manifest and god catalogue endpoints are implemented so far.
+> Early development: only the manifest, god catalogue and god stats list endpoints are implemented so far.
 
 ## Usage
 
@@ -15,19 +15,41 @@ smitebrain-api = { git = "https://github.com/Dat-Boi-Joe/smitebrain-api-rust" }
 ```
 
 ```rust
+use smitebrain_api::{GodStatsOptions, GodStatsSort, GodsOptions, Rank, Role};
+
 #[tokio::main]
 async fn main() -> Result<(), smitebrain_api::Error> {
     let client = smitebrain_api::Client::new();
     let manifest = client.manifest().await?;
     println!("release {} on patch {}", manifest.release, manifest.data.current_patch);
 
-    let gods = client.gods().await?;
+    let gods = client.gods(GodsOptions::default()).await?;
     for god in &gods.data {
         println!("{} {} {:?}", god.id, god.name, god.icon);
+    }
+
+    // A jungle tier list at Master and above.
+    let options = GodStatsOptions::new()
+        .role(Role::Jungle)
+        .sort(GodStatsSort::WinRateLowerBound)
+        .min_games(50);
+    let stats = client.god_stats(Rank::Master, options).await?;
+    for god in &stats.data.gods {
+        println!("{} {:?} over {} games", god.god, god.win_rate_lower_bound, god.games);
     }
     Ok(())
 }
 ```
+
+Each endpoint takes an options struct whose fields are all optional. Pass
+`Default::default()` for the API's defaults, or set only what you need. Rank,
+role, window and sort are enums.
+
+To read several endpoints from one consistent data set, pin each request to
+the release the manifest names, for example
+`GodsOptions::new().release(manifest.release.clone())`. A pin stops working
+when the API moves to a newer release; the request then fails with HTTP status
+410 and you read the manifest again.
 
 Every call returns a `Response` holding the typed `data`, the `release` ID it
 was computed from, and the `etag` and `cache_lifetime` the API sent, so you can

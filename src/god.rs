@@ -1,5 +1,41 @@
 use serde::{Deserialize, Serialize};
 
+use crate::Role;
+
+/// Options for [`Client::gods`](crate::Client::gods).
+///
+/// Every field is optional. A field left as `None` is not sent, so the API's
+/// own default applies.
+///
+/// ```
+/// use smitebrain_api::GodsOptions;
+///
+/// let options = GodsOptions::new().release("r1797556484-e85ff0bde96f4bb4");
+/// assert_eq!(options.release.as_deref(), Some("r1797556484-e85ff0bde96f4bb4"));
+/// ```
+#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[non_exhaustive]
+pub struct GodsOptions {
+    /// Pin the request to this release ID, as read from the manifest, so
+    /// that several requests return one consistent data set. Unpinned, the
+    /// API answers from its current release.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub release: Option<String>,
+}
+
+impl GodsOptions {
+    /// No options: the API's defaults apply.
+    pub fn new() -> Self {
+        Self::default()
+    }
+
+    /// Pin the request to this release ID, as read from the manifest.
+    pub fn release(mut self, release: impl Into<String>) -> Self {
+        self.release = Some(release.into());
+        self
+    }
+}
+
 /// A god from the catalogue, as returned by `GET /v1/gods`.
 ///
 /// A god that was removed from the game keeps only its reserved identity:
@@ -83,26 +119,6 @@ pub enum GodStatus {
     /// Removed from the game; only the reserved identity remains.
     Removed,
     /// A status this version of the crate does not know, as the API sent it.
-    #[serde(untagged)]
-    Unknown(String),
-}
-
-/// A Conquest role.
-#[derive(Debug, Clone, PartialEq, Eq, Hash, Serialize, Deserialize)]
-#[serde(rename_all = "lowercase")]
-#[non_exhaustive]
-pub enum Role {
-    /// The solo lane.
-    Solo,
-    /// The jungle.
-    Jungle,
-    /// The middle lane.
-    Mid,
-    /// The carry in the duo lane.
-    Carry,
-    /// The support in the duo lane.
-    Support,
-    /// A role this version of the crate does not know, as the API sent it.
     #[serde(untagged)]
     Unknown(String),
 }

@@ -4,8 +4,8 @@ Thanks for your interest. `smitebrain-api` is an unofficial async Rust client
 (reqwest + tokio) for the [SmiteBrain API](https://api.smitebrain.com/docs).
 The OpenAPI spec is at <https://api.smitebrain.com/v1/openapi.json>.
 
-The crate is in early development: only the manifest and god catalogue endpoints exist
-so far.
+The crate is in early development: only the manifest, god catalogue and god stats list
+endpoints exist so far.
 The upstream API is in beta, so its responses may still change.
 
 ## How to contribute
@@ -46,7 +46,10 @@ cargo test -- --ignored
 - Every new endpoint needs at least one such test. Write the failing test
   first, then the code that makes it pass.
 
-`tests/manifest.rs` shows the pattern.
+- Assert the path and query string the mock server received, including that
+  options left unset are not sent.
+
+`tests/manifest.rs` and `tests/god_stats.rs` show the pattern.
 
 ### Recording fixtures
 
@@ -62,6 +65,14 @@ response once and commit it rather than fetching it repeatedly.
 - Response types ignore unknown fields and stay forward-compatible, because the
   API is in beta.
 - One client method per read endpoint.
+- Required parameters are method arguments. Optional ones go in a per-endpoint
+  options struct (`GodStatsOptions` is the model): every field is an `Option`,
+  the struct implements `Default` and has a chainable setter per field, and a
+  field left unset is not sent, so the API's default applies.
+- Endpoints that accept a release pin take it as `release` in their options.
+- Request filters with a closed set of values are enums that can express
+  only values the API accepts. String enums in responses also get an
+  `Unknown(String)` catch-all.
 - Public items get doc comments with an example.
 - Image and media URLs are used verbatim from responses, never constructed.
 

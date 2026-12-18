@@ -8,7 +8,7 @@
 //! let client = smitebrain_api::Client::new();
 //! let manifest = client.manifest().await?;
 //! println!("current release: {}", manifest.release);
-//! let gods = client.gods().await?;
+//! let gods = client.gods(smitebrain_api::GodsOptions::default()).await?;
 //! println!("{} gods", gods.data.len());
 //! # Ok(())
 //! # }
@@ -26,11 +26,18 @@ mod error;
 mod god;
 mod manifest;
 mod response;
+mod scope;
+mod stats;
 
 pub use client::{Client, ClientBuilder, DEFAULT_BASE_URL};
 pub use error::Error;
-pub use god::{AttackRange, DamageType, God, GodStatus, Resource, Role};
+pub use god::{AttackRange, DamageType, God, GodStatus, GodsOptions, Resource};
 pub use manifest::{
     BulkUrls, License, Manifest, RankScope, SampleSize, Scopes, VersionTag, Window,
 };
 pub use response::Response;
+pub use scope::{Rank, Role, StatsWindow};
+pub use stats::{
+    GodRoleStats, GodStats, GodStatsList, GodStatsOptions, GodStatsSort, RowCount, StatAverages,
+    StatsSample,
+};

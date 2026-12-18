@@ -1,0 +1,1 @@
+{"title":"Release expired","status":410,"code":"release_expired","detail":"This release is no longer served. Read /v1 for the current release.","retryable":false,"type":"https://api.smitebrain.com/docs/errors.md#release-expired"}

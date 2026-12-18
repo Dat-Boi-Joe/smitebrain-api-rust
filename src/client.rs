@@ -1,7 +1,8 @@
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
-use crate::{Error, God, Manifest, Response};
+use crate::stats::GodStatsMeta;
+use crate::{Error, God, GodStatsList, GodStatsOptions, GodsOptions, Manifest, Rank, Response};
 
 /// The production API, used unless [`ClientBuilder::base_url`] overrides it.
 pub const DEFAULT_BASE_URL: &str = "https://api.smitebrain.com";
@@ -44,7 +45,7 @@ impl Client {
     /// # }
     /// ```
     pub async fn manifest(&self) -> Result<Response<Manifest>, Error> {
-        self.get("/v1").await
+        self.get("/v1", &[]).await
     }
 
     /// Fetch the full god catalogue in one call.
@@ -53,23 +54,126 @@ impl Client {
     /// limit of 30 requests per minute, so keep the result rather than
     /// fetching it repeatedly.
     ///
+    /// Set [`GodsOptions::release`] to pin the request to the release a
+    /// manifest named, so that it belongs to the same data set as other
+    /// requests pinned to it. Once the API moves to a newer release, a pinned
+    /// request fails with HTTP status 410: read the manifest again.
+    ///
     /// ```no_run
     /// # async fn run() -> Result<(), smitebrain_api::Error> {
-    /// let gods = smitebrain_api::Client::new().gods().await?;
+    /// use smitebrain_api::GodsOptions;
+    ///
+    /// let client = smitebrain_api::Client::new();
+    /// let gods = client.gods(GodsOptions::default()).await?;
     /// println!("release {}", gods.release);
     /// for god in &gods.data {
     ///     println!("{} {} {:?}", god.id, god.name, god.icon);
     /// }
+    ///
+    /// // The same catalogue, pinned to the release the manifest names.
+    /// let manifest = client.manifest().await?;
+    /// let pinned = GodsOptions::new().release(manifest.release);
+    /// let gods = client.gods(pinned).await?;
     /// # Ok(())
     /// # }
     /// ```
-    pub async fn gods(&self) -> Result<Response<Vec<God>>, Error> {
-        self.get("/v1/gods").await
+    pub async fn gods(&self, options: GodsOptions) -> Result<Response<Vec<God>>, Error> {
+        let mut query = Vec::new();
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        self.get("/v1/gods", &query).await
     }
 
-    async fn get<T: DeserializeOwned>(&self, path: &str) -> Result<Response<T>, Error> {
-        let url = format!("{}{}", self.base_url, path);
-        let response = self.http.get(url).send().await.map_err(Error::Transport)?;
+    /// Fetch god stats for one ranked Conquest cohort: every god with games
+    /// at `rank` and above, with its win rate, pick rate, roles and averages.
+    ///
+    /// The API requires `rank`. Everything in `options` is optional; what is
+    /// left out is not sent, so the API's defaults apply: all roles, the
+    /// current patch, sorted by games, every god.
+    ///
+    /// The API assigns no tier or grade. For a tier list it suggests sorting
+    /// by [`GodStatsSort::WinRateLowerBound`](crate::GodStatsSort::WinRateLowerBound)
+    /// with a minimum of 50 games.
+    ///
+    /// Set [`GodStatsOptions::release`] to pin the request to the release a
+    /// manifest named. Once the API moves to a newer release, a pinned
+    /// request fails with HTTP status 410: read the manifest again.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::{GodStatsOptions, GodStatsSort, Rank, Role};
+    ///
+    /// let client = smitebrain_api::Client::new();
+    ///
+    /// // Every god at Master and above, with the API's defaults.
+    /// let stats = client.god_stats(Rank::Master, GodStatsOptions::default()).await?;
+    /// println!("{} gods from release {}", stats.data.gods.len(), stats.release);
+    ///
+    /// // A jungle tier list.
+    /// let options = GodStatsOptions::new()
+    ///     .role(Role::Jungle)
+    ///     .sort(GodStatsSort::WinRateLowerBound)
+    ///     .min_games(50);
+    /// let tier_list = client.god_stats(Rank::Master, options).await?;
+    /// for god in &tier_list.data.gods {
+    ///     let name = tier_list.data.names.get(&god.god).map_or("?", String::as_str);
+    ///     println!("{name}: {:?} over {} games", god.win_rate_lower_bound, god.games);
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub async fn god_stats(
+        &self,
+        rank: Rank,
+        options: GodStatsOptions,
+    ) -> Result<Response<GodStatsList>, Error> {
+        let mut query = vec![("rank", rank.as_str().to_owned())];
+        if let Some(role) = &options.role {
+            query.push(("role", role.as_str().to_owned()));
+        }
+        if let Some(window) = &options.window {
+            query.push(("window", window.as_str().to_owned()));
+        }
+        if let Some(sort) = options.sort {
+            query.push(("sort", sort.as_str().to_owned()));
+        }
+        if let Some(min_games) = options.min_games {
+            query.push(("minGames", min_games.to_string()));
+        }
+        if let Some(limit) = options.limit {
+            query.push(("limit", limit.to_string()));
+        }
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        let (gods, meta, response) = self
+            .get_with_meta::<_, GodStatsMeta>("/v1/stats/gods", &query)
+            .await?;
+        Ok(response.with_data(meta.into_list(gods)))
+    }
+
+    async fn get<T: DeserializeOwned>(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+    ) -> Result<Response<T>, Error> {
+        let (data, NoMeta {}, response) = self.get_with_meta(path, query).await?;
+        Ok(response.with_data(data))
+    }
+
+    /// Like [`get`](Self::get), but also hands back the endpoint's own
+    /// `meta` fields.
+    async fn get_with_meta<T: DeserializeOwned, M: DeserializeOwned>(
+        &self,
+        path: &str,
+        query: &[(&str, String)],
+    ) -> Result<(T, M, Response<()>), Error> {
+        let response = self
+            .request(path, query)
+            .send()
+            .await
+            .map_err(Error::Transport)?;
         let status = response.status();
         if !status.is_success() {
             return Err(Error::Status {
@@ -77,18 +181,33 @@ impl Client {
             });
         }
         let headers = response.headers().clone();
-        let envelope: Envelope<T> = response.json().await.map_err(|err| {
+        let envelope: Envelope<T, M> = response.json().await.map_err(|err| {
             if err.is_decode() {
                 Error::Decode(err)
             } else {
                 Error::Transport(err)
             }
         })?;
-        Ok(Response::new(
+        Ok((
             envelope.data,
-            envelope.meta.release,
-            &headers,
+            envelope.meta.rest,
+            Response::new((), envelope.meta.release, &headers),
         ))
+    }
+
+    /// A GET for `path` with `query` percent-encoded onto it.
+    fn request(&self, path: &str, query: &[(&str, String)]) -> reqwest::RequestBuilder {
+        let url = format!("{}{}", self.base_url, path);
+        match reqwest::Url::parse(&url) {
+            Ok(mut url) => {
+                if !query.is_empty() {
+                    url.query_pairs_mut().extend_pairs(query);
+                }
+                self.http.get(url)
+            }
+            // Let reqwest report a base URL it cannot use.
+            Err(_) => self.http.get(url),
+        }
     }
 }
 
@@ -124,13 +243,19 @@ impl ClientBuilder {
 
 /// Every success body is wrapped as `{"data": ..., "meta": {...}}`.
 #[derive(Deserialize)]
-struct Envelope<T> {
+struct Envelope<T, M> {
     data: T,
-    meta: Meta,
+    meta: Meta<M>,
 }
 
-/// The part of `meta` every endpoint sends.
+/// `meta` always names the release; the rest depends on the endpoint.
 #[derive(Deserialize)]
-struct Meta {
+struct Meta<M> {
     release: String,
+    #[serde(flatten)]
+    rest: M,
 }
+
+/// For endpoints whose `meta` this crate reads nothing more from.
+#[derive(Deserialize)]
+struct NoMeta {}

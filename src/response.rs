@@ -12,7 +12,9 @@ use serde::{Deserialize, Serialize};
 ///
 /// ```no_run
 /// # async fn run() -> Result<(), smitebrain_api::Error> {
-/// let response = smitebrain_api::Client::new().gods().await?;
+/// use smitebrain_api::{Client, GodsOptions};
+///
+/// let response = Client::new().gods(GodsOptions::default()).await?;
 /// println!("{} gods from release {}", response.data.len(), response.release);
 /// if let Some(lifetime) = response.cache_lifetime {
 ///     println!("fresh for {} seconds", lifetime.as_secs());
@@ -52,6 +54,16 @@ impl<T> Response<T> {
                 .and_then(|value| value.to_str().ok())
                 .map(str::to_owned),
             cache_lifetime: cache_lifetime(headers),
+        }
+    }
+
+    /// The same response metadata around different data.
+    pub(crate) fn with_data<U>(self, data: U) -> Response<U> {
+        Response {
+            data,
+            release: self.release,
+            etag: self.etag,
+            cache_lifetime: self.cache_lifetime,
         }
     }
 }

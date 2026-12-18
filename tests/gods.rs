@@ -10,7 +10,9 @@
 
 use std::time::Duration;
 
-use smitebrain_api::{AttackRange, Client, DamageType, GodStatus, Resource, Role};
+use smitebrain_api::{
+    AttackRange, Client, DamageType, Error, GodStatus, GodsOptions, Resource, Role,
+};
 use wiremock::matchers::{method, path};
 use wiremock::{Mock, MockServer, ResponseTemplate};
 
@@ -51,7 +53,11 @@ async fn gods_lists_every_god_with_id_name_and_icon_url() {
     let server = server_with_gods().await;
     let client = client_for(&server);
 
-    let gods = client.gods().await.expect("gods should load").data;
+    let gods = client
+        .gods(GodsOptions::default())
+        .await
+        .expect("gods should load")
+        .data;
 
     assert_eq!(gods.len(), 98);
     assert!(gods.iter().all(|god| god.id.starts_with("god_")));
@@ -80,7 +86,11 @@ async fn gods_carry_their_identity_and_classification() {
     let server = server_with_gods().await;
     let client = client_for(&server);
 
-    let gods = client.gods().await.expect("gods should load").data;
+    let gods = client
+        .gods(GodsOptions::default())
+        .await
+        .expect("gods should load")
+        .data;
 
     let zeus = gods.iter().find(|god| god.id == "god_14").expect("Zeus");
     assert_eq!(zeus.game_id, Some(14));
@@ -127,7 +137,10 @@ async fn gods_response_carries_release_etag_and_cache_lifetime() {
     let server = server_with_gods().await;
     let client = client_for(&server);
 
-    let response = client.gods().await.expect("gods should load");
+    let response = client
+        .gods(GodsOptions::default())
+        .await
+        .expect("gods should load");
 
     assert_eq!(response.release, RELEASE);
     assert_eq!(response.etag.as_deref(), Some(ETAG));
@@ -140,7 +153,10 @@ async fn gods_etag_and_cache_lifetime_are_absent_without_the_headers() {
         server_answering(ResponseTemplate::new(200).set_body_raw(GODS, "application/json")).await;
     let client = client_for(&server);
 
-    let response = client.gods().await.expect("gods should load");
+    let response = client
+        .gods(GodsOptions::default())
+        .await
+        .expect("gods should load");
 
     assert_eq!(response.release, RELEASE);
     assert_eq!(response.etag, None);
@@ -152,12 +168,57 @@ async fn gods_is_requested_from_v1_gods_with_no_query_string() {
     let server = server_with_gods().await;
     let client = client_for(&server);
 
-    client.gods().await.expect("gods should load");
+    client
+        .gods(GodsOptions::default())
+        .await
+        .expect("gods should load");
 
     let requests = server.received_requests().await.expect("recording is on");
     assert_eq!(requests.len(), 1);
     assert_eq!(requests[0].url.path(), "/v1/gods");
     assert_eq!(requests[0].url.query(), None);
+}
+
+#[tokio::test]
+async fn a_pinned_release_is_sent_as_the_release_parameter() {
+    let server = server_with_gods().await;
+    let client = client_for(&server);
+
+    client
+        .gods(GodsOptions::new().release(RELEASE))
+        .await
+        .expect("gods should load");
+
+    let requests = server.received_requests().await.expect("recording is on");
+    assert_eq!(requests.len(), 1);
+    assert_eq!(requests[0].url.path(), "/v1/gods");
+    assert_eq!(
+        requests[0].url.query(),
+        Some("release=r1797556484-e85ff0bde96f4bb4")
+    );
+}
+
+/// The body is the real `410` the API sent for a request pinned to a release
+/// older than the recorded one.
+#[tokio::test]
+async fn a_pin_to_an_expired_release_is_an_error_with_status_410() {
+    let server = server_answering(
+        ResponseTemplate::new(410)
+            .insert_header("Cache-Control", "no-store")
+            .set_body_raw(
+                include_str!("fixtures/release-expired.r1797556484-e85ff0bde96f4bb4.json"),
+                "application/problem+json; charset=utf-8",
+            ),
+    )
+    .await;
+    let client = client_for(&server);
+
+    let error = client
+        .gods(GodsOptions::new().release("r1700000000-0000000000000000"))
+        .await
+        .expect_err("an expired release should fail");
+
+    assert!(matches!(error, Error::Status { status: 410 }), "{error:?}");
 }
 
 /// Hand-written body, not a recording: no god in the recorded release has a
@@ -179,7 +240,11 @@ async fn a_god_with_a_null_icon_has_no_icon() {
         server_answering(ResponseTemplate::new(200).set_body_raw(body, "application/json")).await;
     let client = client_for(&server);
 
-    let gods = client.gods().await.expect("gods should load").data;
+    let gods = client
+        .gods(GodsOptions::default())
+        .await
+        .expect("gods should load")
+        .data;
 
     assert_eq!(gods.len(), 1);
     assert_eq!(gods[0].name, "Nobody");
@@ -215,7 +280,10 @@ async fn unknown_fields_and_unknown_enum_values_are_tolerated() {
         server_answering(ResponseTemplate::new(200).set_body_raw(body, "application/json")).await;
     let client = client_for(&server);
 
-    let response = client.gods().await.expect("gods should load");
+    let response = client
+        .gods(GodsOptions::default())
+        .await
+        .expect("gods should load");
 
     assert_eq!(response.release, RELEASE);
     let god = &response.data[0];
@@ -248,7 +316,11 @@ async fn a_removed_god_keeps_its_identity_without_a_profile() {
         server_answering(ResponseTemplate::new(200).set_body_raw(body, "application/json")).await;
     let client = client_for(&server);
 
-    let gods = client.gods().await.expect("gods should load").data;
+    let gods = client
+        .gods(GodsOptions::default())
+        .await
+        .expect("gods should load")
+        .data;
 
     assert_eq!(gods[0].id, "god_1001");
     assert_eq!(gods[0].name, "Gone");
