@@ -1,12 +1,14 @@
 use serde::Deserialize;
 use serde::de::DeserializeOwned;
 
+use crate::god_details::{GodDetailsListMeta, GodStatsDetailMeta};
 use crate::item::{ItemMeta, path_segment};
 use crate::request::Decode;
 use crate::stats::GodStatsMeta;
 use crate::{
-    Error, God, GodStatsList, GodStatsOptions, GodsOptions, Item, ItemDetail, ItemOptions,
-    ItemsOptions, Manifest, Rank, Request, Response,
+    BulkGodDetailsOptions, Error, God, GodDetailsList, GodStatsDetail, GodStatsDetailOptions,
+    GodStatsList, GodStatsOptions, GodsOptions, Item, ItemDetail, ItemOptions, ItemsOptions,
+    Manifest, Rank, Request, Response,
 };
 
 /// The production API, used unless [`ClientBuilder::base_url`] overrides it.
@@ -338,6 +340,172 @@ impl Client {
         };
         let path = format!("/v1/items/{}", path_segment(item));
         Request::new(self, path, query, decode)
+    }
+
+    /// Fetch one god's detailed stats for a ranked Conquest cohort: its
+    /// totals, role breakdown and averages, plus its results by aspect, by
+    /// item (starters, relics, curios and core items) and against enemy
+    /// gods.
+    ///
+    /// `god` is a god ID such as `"god_87"`, a slug such as `"thor"`, a name
+    /// such as `"Hua Mulan"`, or a part of a name that matches one god only.
+    /// It is percent-encoded into the path for you. The ID of the god that
+    /// answered is in [`GodDetail::totals`](crate::GodDetail::totals).
+    ///
+    /// The API requires `rank`. Everything in `options` is optional; what is
+    /// left out is not sent, so the API's defaults apply: all roles, the
+    /// current patch, the 10 most played rows of each list, and only
+    /// finished (tier 3) core items. The embedded matchups are the most
+    /// played enemies, not the best or worst ones. A god without games in
+    /// scope comes back with zero counts and `None` rates, not as an error.
+    ///
+    /// Set [`GodStatsDetailOptions::release`](crate::GodStatsDetailOptions::release)
+    /// to pin the request to the release a manifest named. Once the API
+    /// moves to a newer release, a pinned request fails with HTTP status
+    /// 410: read the manifest again.
+    ///
+    /// To revalidate stats you kept, add
+    /// [`if_none_match`](Request::if_none_match) with their `ETag`.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::{GodStatsDetailOptions, Rank, RoleFilter, StatsWindow};
+    ///
+    /// let client = smitebrain_api::Client::new();
+    ///
+    /// // Thor at Master and above, with the API's defaults.
+    /// let thor = client
+    ///     .god_stats_detail("Thor", Rank::Master, GodStatsDetailOptions::default())
+    ///     .await?;
+    /// let name = |id: &str| thor.data.names.get(id).map_or("?", String::as_str).to_owned();
+    /// let god = &thor.data.god;
+    /// println!("{}: {:?} over {} games", name(&god.totals.god), god.totals.win_rate, god.totals.games);
+    /// for item in &god.core {
+    ///     println!("{}: used in {:?} of games", name(&item.item), item.use_rate);
+    /// }
+    /// for matchup in &god.matchups {
+    ///     println!("against {}: {:?}", name(&matchup.opponent), matchup.delta);
+    /// }
+    ///
+    /// // The same god in its main role over 30 days, with longer lists.
+    /// let options = GodStatsDetailOptions::new()
+    ///     .role(RoleFilter::Main)
+    ///     .window(StatsWindow::Days30)
+    ///     .limit(50);
+    /// let thor = client.god_stats_detail("god_87", Rank::Master, options).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn god_stats_detail(
+        &self,
+        god: impl AsRef<str>,
+        rank: Rank,
+        options: GodStatsDetailOptions,
+    ) -> Request<GodStatsDetail> {
+        let mut query = vec![("rank", rank.as_str().to_owned())];
+        if let Some(role) = &options.role {
+            query.push(("role", role.as_str().to_owned()));
+        }
+        if let Some(window) = &options.window {
+            query.push(("window", window.as_str().to_owned()));
+        }
+        if let Some(min_games) = options.min_games {
+            query.push(("minGames", min_games.to_string()));
+        }
+        if let Some(limit) = options.limit {
+            query.push(("limit", limit.to_string()));
+        }
+        if let Some(include_components) = options.include_components {
+            query.push(("includeComponents", include_components.to_string()));
+        }
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        let decode: Decode<GodStatsDetail> = |response| {
+            Box::pin(async {
+                let (god, meta, response) = decode::<_, GodStatsDetailMeta>(response).await?;
+                Ok(response.with_data(meta.into_detail(god)))
+            })
+        };
+        let path = format!("/v1/stats/gods/{}", path_segment(god.as_ref()));
+        Request::new(self, path, query, decode)
+    }
+
+    /// Fetch the detailed stats of every god in one call: what
+    /// [`god_stats_detail`](Self::god_stats_detail) returns for one god, for
+    /// each god with games in the cohort.
+    ///
+    /// This is a large response (several megabytes) and counts toward the
+    /// bulk limit of 30 requests per minute, which it shares with the other
+    /// bulk endpoints. Keep the result rather than fetching it repeatedly;
+    /// to check a kept one without downloading it again, add
+    /// [`if_none_match`](Request::if_none_match) with its `ETag`.
+    ///
+    /// The API requires `rank`. Everything in `options` is optional; what is
+    /// left out is not sent, so the API's defaults apply: all roles, the
+    /// current patch, and every row of every list. Unlike the single-god
+    /// endpoint, the core item lists keep items of every tier.
+    ///
+    /// The manifest lists a URL for this endpoint per rank and role, under
+    /// [`BulkUrls::god_details`](crate::BulkUrls::god_details). This method
+    /// makes the same request when given that rank and role, the manifest's
+    /// current patch as the window, and the manifest's release as the pin.
+    /// Once the API moves to a newer release, a pinned request fails with
+    /// HTTP status 410: read the manifest again.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::{BulkGodDetailsOptions, Rank, Role, StatsWindow};
+    ///
+    /// let client = smitebrain_api::Client::new();
+    ///
+    /// // Every god at Master and above, with the API's defaults.
+    /// let details = client
+    ///     .bulk_god_details(Rank::Master, BulkGodDetailsOptions::default())
+    ///     .await?;
+    /// for god in &details.data.gods {
+    ///     let name = details.data.names.get(&god.totals.god).map_or("?", String::as_str);
+    ///     println!("{name}: {} core items, {} matchups", god.core.len(), god.matchups.len());
+    /// }
+    ///
+    /// // Junglers only, as one data set with the manifest it is pinned to.
+    /// let manifest = client.manifest().await?;
+    /// let options = BulkGodDetailsOptions::new()
+    ///     .role(Role::Jungle)
+    ///     .window(StatsWindow::Patch(manifest.data.current_patch.clone()))
+    ///     .release(manifest.release);
+    /// let junglers = client.bulk_god_details(Rank::Master, options).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn bulk_god_details(
+        &self,
+        rank: Rank,
+        options: BulkGodDetailsOptions,
+    ) -> Request<GodDetailsList> {
+        let mut query = vec![("rank", rank.as_str().to_owned())];
+        if let Some(role) = &options.role {
+            query.push(("role", role.as_str().to_owned()));
+        }
+        if let Some(window) = &options.window {
+            query.push(("window", window.as_str().to_owned()));
+        }
+        if let Some(min_games) = options.min_games {
+            query.push(("minGames", min_games.to_string()));
+        }
+        if let Some(limit) = options.limit {
+            query.push(("limit", limit.to_string()));
+        }
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        let decode: Decode<GodDetailsList> = |response| {
+            Box::pin(async {
+                let (gods, meta, response) = decode::<_, GodDetailsListMeta>(response).await?;
+                Ok(response.with_data(meta.into_list(gods)))
+            })
+        };
+        Request::new(self, "/v1/stats/god-details", query, decode)
     }
 
     /// A request for an endpoint whose `meta` this crate reads only the

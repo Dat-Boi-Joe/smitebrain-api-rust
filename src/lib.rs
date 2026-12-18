@@ -49,6 +49,7 @@
 mod client;
 mod error;
 mod god;
+mod god_details;
 mod item;
 mod manifest;
 mod media;
@@ -62,6 +63,11 @@ pub use error::{
     ApiError, Error, ErrorCode, InvalidParam, InvalidParamReason, Suggestion, SuggestionType,
 };
 pub use god::{AttackRange, DamageType, God, GodStatus, GodsOptions, Resource};
+pub use god_details::{
+    BulkGodDetailsOptions, EquipmentType, GodAspectStats, GodCoreItemStats, GodDetail,
+    GodDetailCounts, GodDetailsList, GodItemStats, GodStarterStats, GodStatsDetail,
+    GodStatsDetailOptions, MatchupStats, RoleFilter,
+};
 pub use item::{
     Item, ItemDetail, ItemOptions, ItemShop, ItemStat, ItemStatus, ItemType, ItemsOptions,
     RequestedItem, StatUnit,
