@@ -52,6 +52,7 @@ mod god;
 mod god_details;
 mod god_profile;
 mod item;
+mod item_stats;
 mod manifest;
 mod media;
 mod request;
@@ -77,6 +78,11 @@ pub use god_profile::{
 pub use item::{
     Item, ItemDetail, ItemOptions, ItemShop, ItemStat, ItemStatus, ItemType, ItemsOptions,
     RequestedItem, StatUnit,
+};
+pub use item_stats::{
+    ItemAspectBaseline, ItemAspectStats, ItemGodStats, ItemSlot, ItemSlotFilter, ItemSlotRank,
+    ItemSlotStats, ItemStatsDetail, ItemStatsDetailOptions, ItemStatsKind, ItemStatsList,
+    ItemStatsOptions, ItemStatsSort, ItemUsageStats,
 };
 pub use manifest::{
     BulkUrls, License, Manifest, RankScope, SampleSize, Scopes, VersionTag, Window,

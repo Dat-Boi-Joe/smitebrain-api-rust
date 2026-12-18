@@ -5,6 +5,7 @@ use serde::de::DeserializeOwned;
 
 use crate::god_details::{GodDetailsListMeta, GodStatsDetailMeta};
 use crate::item::{ItemMeta, path_segment};
+use crate::item_stats::{ItemStatsDetailMeta, ItemStatsMeta};
 use crate::request::Decode;
 use crate::stats::GodStatsMeta;
 use crate::{
@@ -12,6 +13,7 @@ use crate::{
     GodStatsDetailOptions, GodStatsList, GodStatsOptions, GodsOptions, Item, ItemDetail,
     ItemOptions, ItemsOptions, Manifest, Rank, Request, Response,
 };
+use crate::{ItemStatsDetail, ItemStatsDetailOptions, ItemStatsList, ItemStatsOptions};
 
 /// The production API, used unless [`ClientBuilder::base_url`] overrides it.
 pub const DEFAULT_BASE_URL: &str = "https://api.smitebrain.com";
@@ -564,6 +566,179 @@ impl Client {
             query.push(("release", release));
         }
         self.get(path, query)
+    }
+
+    /// Fetch item stats by equipment slot for one ranked Conquest cohort:
+    /// how often each starter, relic, curio and core item is held, and how
+    /// its holders fare.
+    ///
+    /// The API requires `rank`. Everything in `options` is optional; what is
+    /// left out is not sent, so the API's defaults apply: all roles, the
+    /// current patch, every item slot, sorted by use rate, with no minimum
+    /// number of games and no limit. The core slot lists finished (tier 3)
+    /// items only, unless [`ItemStatsOptions::include_components`] asks for
+    /// the rest.
+    ///
+    /// A starter and its upgrade share one row, under the base starter.
+    /// Aspects are not items here. Item win rates favour long, won games, so
+    /// compare items within a slot.
+    ///
+    /// Set [`ItemStatsOptions::effect`] to find equipment by what it does,
+    /// such as `"anti heal"`; each row then carries an excerpt of the
+    /// matching text.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::{ItemSlotFilter, ItemStatsOptions, ItemStatsSort, Rank, Role};
+    ///
+    /// let client = smitebrain_api::Client::new();
+    ///
+    /// // Every slot at Master and above, with the API's defaults.
+    /// let stats = client
+    ///     .item_stats(Rank::Master, ItemStatsOptions::default())
+    ///     .await?;
+    /// for row in &stats.data.items {
+    ///     let name = stats.data.names.get(&row.item).map_or("?", String::as_str);
+    ///     println!("{} {name}: used in {:?} of games", row.slot.as_str(), row.use_rate);
+    /// }
+    ///
+    /// // The ten core items junglers win most with, small samples discounted.
+    /// let options = ItemStatsOptions::new()
+    ///     .role(Role::Jungle)
+    ///     .slot(ItemSlotFilter::Core)
+    ///     .sort(ItemStatsSort::WinRateLowerBound)
+    ///     .min_games(50)
+    ///     .limit(10);
+    /// let best = client.item_stats(Rank::Master, options).await?;
+    ///
+    /// // Equipment that cuts healing, in any slot.
+    /// let options = ItemStatsOptions::new().effect("anti heal");
+    /// let anti_heal = client.item_stats(Rank::Master, options).await?;
+    /// for row in &anti_heal.data.items {
+    ///     println!("{}: {:?}", row.item, row.excerpt);
+    /// }
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn item_stats(&self, rank: Rank, options: ItemStatsOptions) -> Request<ItemStatsList> {
+        let mut query = vec![("rank", rank.as_str().to_owned())];
+        if let Some(role) = &options.role {
+            query.push(("role", role.as_str().to_owned()));
+        }
+        if let Some(window) = &options.window {
+            query.push(("window", window.as_str().to_owned()));
+        }
+        if let Some(sort) = options.sort {
+            query.push(("sort", sort.as_str().to_owned()));
+        }
+        if let Some(slot) = options.slot {
+            query.push(("slot", slot.as_str().to_owned()));
+        }
+        if let Some(effect) = options.effect {
+            query.push(("effect", effect));
+        }
+        if let Some(min_games) = options.min_games {
+            query.push(("minGames", min_games.to_string()));
+        }
+        if let Some(limit) = options.limit {
+            query.push(("limit", limit.to_string()));
+        }
+        if let Some(include_components) = options.include_components {
+            query.push(("includeComponents", include_components.to_string()));
+        }
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        let decode: Decode<ItemStatsList> = |response| {
+            Box::pin(async {
+                let (items, meta, response) = decode::<_, ItemStatsMeta>(response).await?;
+                Ok(response.with_data(meta.into_list(items)))
+            })
+        };
+        Request::new(self, "/v1/stats/items", query, decode)
+    }
+
+    /// Fetch one item's stats for one ranked Conquest cohort: its record in
+    /// each equipment slot it is held in, its place among that slot's
+    /// items, and up to ten gods that hold it most.
+    ///
+    /// `item` identifies the item. Prefer its ID (`"item_2"`), which never
+    /// changes; a slug (`"bloodforge"`, current or reserved) and the display
+    /// name (`"Bumba's Hammer"`) work too, as does a partial name when it
+    /// matches whole words of exactly one item. Matching ignores case. The
+    /// identifier is percent-encoded for you, and it must not be empty. An
+    /// identifier that matches nothing fails with HTTP status 404.
+    ///
+    /// The API requires `rank`. Everything in `options` is optional; what is
+    /// left out is not sent, so the API's defaults apply: all roles and the
+    /// current patch.
+    ///
+    /// A starter upgrade shares its base starter's stats: the answer is the
+    /// base starter's, and [`ItemUsageStats::requested`] names the upgrade
+    /// that was asked for. An aspect ID (`"aspect_54"`) or name works as
+    /// well; an aspect has no slots, so its answer fills
+    /// [`ItemUsageStats::aspects`] instead, comparing it with the same god's
+    /// games without an aspect.
+    ///
+    /// ```no_run
+    /// # async fn run() -> Result<(), smitebrain_api::Error> {
+    /// use smitebrain_api::{ItemStatsDetailOptions, Rank, Role, StatsWindow};
+    ///
+    /// let client = smitebrain_api::Client::new();
+    ///
+    /// // One item at Master and above, with the API's defaults.
+    /// let stats = client
+    ///     .item_stats_detail("Bloodforge", Rank::Master, ItemStatsDetailOptions::default())
+    ///     .await?;
+    /// let name = |id: &str| stats.data.names.get(id).map_or("?", String::as_str).to_owned();
+    /// let item = &stats.data.item;
+    /// for slot in &item.slots {
+    ///     println!(
+    ///         "{} is number {} of {} in the {} slot: {:?} over {} games",
+    ///         name(&item.item),
+    ///         slot.slot_rank,
+    ///         slot.slot_items,
+    ///         slot.stats.slot.as_str(),
+    ///         slot.stats.win_rate,
+    ///         slot.stats.games,
+    ///     );
+    /// }
+    /// for god in item.gods.iter().flatten() {
+    ///     println!("{}: in {:?} of its games", name(&god.god), god.use_rate);
+    /// }
+    ///
+    /// // The same item for junglers over the last 30 days.
+    /// let options = ItemStatsDetailOptions::new()
+    ///     .role(Role::Jungle)
+    ///     .window(StatsWindow::Days30);
+    /// let stats = client.item_stats_detail("item_11", Rank::Master, options).await?;
+    /// # Ok(())
+    /// # }
+    /// ```
+    pub fn item_stats_detail(
+        &self,
+        item: impl AsRef<str>,
+        rank: Rank,
+        options: ItemStatsDetailOptions,
+    ) -> Request<ItemStatsDetail> {
+        let mut query = vec![("rank", rank.as_str().to_owned())];
+        if let Some(role) = &options.role {
+            query.push(("role", role.as_str().to_owned()));
+        }
+        if let Some(window) = &options.window {
+            query.push(("window", window.as_str().to_owned()));
+        }
+        if let Some(release) = options.release {
+            query.push(("release", release));
+        }
+        let decode: Decode<ItemStatsDetail> = |response| {
+            Box::pin(async {
+                let (item, meta, response) = decode::<_, ItemStatsDetailMeta>(response).await?;
+                Ok(response.with_data(meta.into_detail(item)))
+            })
+        };
+        let path = format!("/v1/stats/items/{}", path_segment(item.as_ref()));
+        Request::new(self, path, query, decode)
     }
 
     /// A request for an endpoint whose `meta` this crate reads only the
