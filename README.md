@@ -251,9 +251,12 @@ published if any step fails.
    git push origin v1.0.0
    ```
 
-The workflow publishes with the `CARGO_REGISTRY_TOKEN` secret of the
-`crates-io` environment. A published version cannot be deleted from crates.io,
-only yanked, so tag only when the release is ready.
+The workflow publishes with crates.io
+[Trusted Publishing](https://crates.io/docs/trusted-publishing): crates.io
+trusts this repository's `release.yml` running in the `crates-io` environment,
+and hands it a short-lived token for each release. No crates.io token is stored
+in the repository. A published version cannot be deleted from crates.io, only
+yanked, so tag only when the release is ready.
 
 ## Contributing
 
