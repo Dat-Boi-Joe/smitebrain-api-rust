@@ -175,3 +175,25 @@ async fn live_manifest_smoke_test() {
     assert_eq!(response.release, response.data.release);
     assert!(!response.data.scopes.windows.is_empty());
 }
+
+/// Hand-edited: the API's OpenAPI document says a window's samples are
+/// `null` while its stats are pending, which no recording shows.
+#[tokio::test]
+async fn a_pending_window_without_samples_is_left_out() {
+    let mut body: serde_json::Value = serde_json::from_str(MANIFEST).expect("a JSON fixture");
+    body["data"]["scopes"]["samples"]["current-patch"] = serde_json::Value::Null;
+    let server = MockServer::start().await;
+    Mock::given(method("GET"))
+        .respond_with(ResponseTemplate::new(200).set_body_json(body))
+        .mount(&server)
+        .await;
+
+    let manifest = client_for(&server)
+        .manifest()
+        .await
+        .expect("a pending window is not a decode failure")
+        .data;
+
+    let windows: Vec<&String> = manifest.scopes.samples.keys().collect();
+    assert_eq!(windows, ["30d"]);
+}

@@ -333,13 +333,7 @@ async fn read(response: reqwest::Response) -> Result<ApiCatalogResponse, Error> 
         return Err(Error::from_response(response).await);
     }
     let headers = response.headers().clone();
-    let data: ApiCatalog = response.json().await.map_err(|err| {
-        if err.is_decode() {
-            Error::Decode(err)
-        } else {
-            Error::Transport(err)
-        }
-    })?;
+    let data: ApiCatalog = response.json().await.map_err(Error::from_json_body)?;
     Ok(ApiCatalogResponse {
         data,
         etag: etag(&headers),

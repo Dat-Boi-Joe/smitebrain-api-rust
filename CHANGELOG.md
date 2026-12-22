@@ -4,6 +4,17 @@ All notable changes to this crate are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org).
 
+## [Unreleased]
+
+### Fixed
+
+- `Client::manifest` no longer fails while a window's stats are pending, as
+  after a new patch. The API sends that window's samples as `null`; it is now
+  left out of `Scopes::samples`.
+- A response body that breaks off is now an `Error::Transport` and is retried
+  when a `RetryPolicy` is set, as the documentation already said. It was an
+  `Error::Decode`, or for media a transport error, and was never retried.
+
 ## [1.0.0] - 2026-12-18
 
 First release on crates.io. Covers every operation in the SmiteBrain API's
