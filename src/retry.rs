@@ -161,7 +161,13 @@ fn is_retryable(error: &Error) -> bool {
         // What is left out would fail the same way again: a request that
         // could not be built (a bad URL) and a redirect that goes nowhere.
         Error::Transport(source) => {
-            source.is_connect() || source.is_timeout() || source.is_request() || source.is_body()
+            source.is_connect()
+                || source.is_timeout()
+                || source.is_request()
+                || source.is_body()
+                // What reqwest calls a body that broke off. JSON that does
+                // not fit is an `Error::Decode`, so it never gets here.
+                || source.is_decode()
         }
         Error::Decode(_) | Error::InvalidFeedback(_) => false,
     }

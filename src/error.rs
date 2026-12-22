@@ -106,6 +106,22 @@ impl Error {
         self.api().and_then(|error| error.retry_after)
     }
 
+    /// Sort a failure to read a success body as JSON: a body that broke off
+    /// is a transport error, one that arrived whole but does not fit is a
+    /// decode error.
+    ///
+    /// [`reqwest::Error::is_decode`] is true for both, so what tells them
+    /// apart is whether the JSON parser is the cause.
+    pub(crate) fn from_json_body(error: reqwest::Error) -> Self {
+        let parsed = std::error::Error::source(&error)
+            .is_some_and(|source| source.is::<serde_json::Error>());
+        if parsed {
+            Self::Decode(error)
+        } else {
+            Self::Transport(error)
+        }
+    }
+
     /// Turn a non-success response into an [`Api`](Self::Api) error.
     pub(crate) async fn from_response(response: reqwest::Response) -> Self {
         let status = response.status();

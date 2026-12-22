@@ -17,7 +17,8 @@ use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::Duration;
 
 use smitebrain_api::{
-    Client, ClientBuilder, Error, ErrorCode, MediaRevalidated, RetryPolicy, Revalidated,
+    Client, ClientBuilder, Error, ErrorCode, FeedbackCategory, FeedbackReport, MediaRevalidated,
+    RetryPolicy, Revalidated,
 };
 use tokio::time::Instant;
 use wiremock::matchers::method;
@@ -599,4 +600,127 @@ async fn a_request_that_times_out_is_retried() {
 
     assert_eq!(response.release, "r1797556484-e85ff0bde96f4bb4");
     assert_eq!(request_count(&server).await, 2);
+}
+
+/// A listener that answers every request with a success whose body breaks
+/// off: it promises more bytes than it sends, then closes the connection.
+/// Returns its base URL and the count of requests answered.
+async fn server_breaking_off() -> (String, Arc<AtomicUsize>) {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0")
+        .await
+        .expect("a free port");
+    let address = listener.local_addr().expect("a local address");
+    let answered = Arc::new(AtomicUsize::new(0));
+    let counter = Arc::clone(&answered);
+    tokio::spawn(async move {
+        while let Ok((mut stream, _)) = listener.accept().await {
+            let mut request = Vec::new();
+            let mut chunk = [0; 1024];
+            while !request.windows(4).any(|end| end == b"\r\n\r\n") {
+                match stream.read(&mut chunk).await {
+                    Ok(read) if read > 0 => request.extend_from_slice(&chunk[..read]),
+                    _ => break,
+                }
+            }
+            counter.fetch_add(1, Ordering::SeqCst);
+            let answer = b"HTTP/1.1 200 OK\r\nContent-Type: application/json\r\nContent-Length: 1000\r\n\r\n{\"data\":";
+            // The client may already be gone; the test asserts on its side.
+            let _ = stream.write_all(answer).await;
+            let _ = stream.shutdown().await;
+        }
+    });
+    (format!("http://{address}"), answered)
+}
+
+fn client_of_broken_server(base_url: &str) -> ClientBuilder {
+    Client::builder()
+        .base_url(base_url)
+        .http_client(client_without_timers())
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_body_that_breaks_off_is_retried_up_to_the_maximum() {
+    let (base_url, answered) = server_breaking_off().await;
+    let client = client_of_broken_server(&base_url)
+        .retry(RetryPolicy::new(3))
+        .build();
+
+    let error = client.manifest().await.expect_err("no body is complete");
+
+    assert!(matches!(error, Error::Transport(_)), "{error:?}");
+    assert_eq!(answered.load(Ordering::SeqCst), 3);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_body_that_breaks_off_is_a_transport_error_without_a_policy() {
+    let (base_url, answered) = server_breaking_off().await;
+    let client = client_of_broken_server(&base_url).build();
+
+    let error = client.manifest().await.expect_err("the body is incomplete");
+
+    assert!(matches!(error, Error::Transport(_)), "{error:?}");
+    assert_eq!(answered.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_api_catalogue_that_breaks_off_is_retried() {
+    let (base_url, answered) = server_breaking_off().await;
+    let client = client_of_broken_server(&base_url)
+        .retry(RetryPolicy::new(2))
+        .build();
+
+    let error = client.api_catalog().await.expect_err("no body is complete");
+
+    assert!(matches!(error, Error::Transport(_)), "{error:?}");
+    assert_eq!(answered.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_media_download_that_breaks_off_is_retried() {
+    let (base_url, answered) = server_breaking_off().await;
+    let client = client_of_broken_server(&base_url)
+        .retry(RetryPolicy::new(2))
+        .build();
+
+    let error = client
+        .media(format!("{base_url}{ICON_PATH}"))
+        .await
+        .expect_err("no body is complete");
+
+    assert!(matches!(error, Error::Transport(_)), "{error:?}");
+    assert_eq!(answered.load(Ordering::SeqCst), 2);
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_feedback_receipt_that_breaks_off_is_not_retried() {
+    let (base_url, answered) = server_breaking_off().await;
+    let client = client_of_broken_server(&base_url)
+        .retry(RetryPolicy::new(3))
+        .build();
+    let report = FeedbackReport::new(FeedbackCategory::WrongData, "Win rate looks too high");
+
+    let error = client
+        .feedback(report)
+        .await
+        .expect_err("the receipt is incomplete");
+
+    assert!(matches!(error, Error::Transport(_)), "{error:?}");
+    assert_eq!(answered.load(Ordering::SeqCst), 1);
+}
+
+/// JSON that ends too early in a body that arrived whole would be the same
+/// again, so it is not mistaken for a body that broke off.
+#[tokio::test(start_paused = true)]
+async fn a_complete_body_of_truncated_json_is_not_retried() {
+    let server =
+        server_answering(ResponseTemplate::new(200).set_body_raw("{\"data\":", "application/json"))
+            .await;
+    let client = retrying_client(&server, RetryPolicy::new(3));
+
+    let error = client.manifest().await.expect_err("the JSON is cut short");
+
+    assert!(matches!(error, Error::Decode(_)), "{error:?}");
+    assert_eq!(request_count(&server).await, 1);
 }

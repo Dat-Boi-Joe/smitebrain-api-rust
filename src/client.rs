@@ -189,13 +189,8 @@ impl Client {
             return Err(Error::from_response(response).await);
         }
         let rate_limit_policy = crate::response::rate_limit_policy(response.headers());
-        let body: crate::feedback::ReceiptBody = response.json().await.map_err(|err| {
-            if err.is_decode() {
-                Error::Decode(err)
-            } else {
-                Error::Transport(err)
-            }
-        })?;
+        let body: crate::feedback::ReceiptBody =
+            response.json().await.map_err(Error::from_json_body)?;
         Ok(FeedbackReceipt {
             accepted: body.accepted,
             rate_limit_policy,
@@ -1952,13 +1947,7 @@ async fn decode<T: DeserializeOwned, M: DeserializeOwned>(
     response: reqwest::Response,
 ) -> Result<(T, M, Response<()>), Error> {
     let headers = response.headers().clone();
-    let envelope: Envelope<T, M> = response.json().await.map_err(|err| {
-        if err.is_decode() {
-            Error::Decode(err)
-        } else {
-            Error::Transport(err)
-        }
-    })?;
+    let envelope: Envelope<T, M> = response.json().await.map_err(Error::from_json_body)?;
     Ok((
         envelope.data,
         envelope.meta.rest,

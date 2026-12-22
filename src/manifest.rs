@@ -1,6 +1,6 @@
 use std::collections::BTreeMap;
 
-use serde::{Deserialize, Serialize};
+use serde::{Deserialize, Deserializer, Serialize};
 
 /// The API manifest returned by `GET /v1`.
 #[derive(Debug, Clone, PartialEq, Eq, Serialize, Deserialize)]
@@ -50,11 +50,24 @@ pub struct Scopes {
     pub ranks: Vec<RankScope>,
     /// Role IDs, such as `"jungle"`.
     pub roles: Vec<String>,
-    /// Sample sizes, keyed by window ID and then by rank ID.
-    #[serde(default)]
+    /// Sample sizes, keyed by window ID and then by rank ID. A window whose
+    /// stats are still pending has none and is left out.
+    #[serde(default, deserialize_with = "published_samples")]
     pub samples: BTreeMap<String, BTreeMap<String, SampleSize>>,
     /// Time windows stats are available for.
     pub windows: Vec<Window>,
+}
+
+/// Read the samples without the windows the API sends as `null`, which it
+/// does while a window is pending.
+fn published_samples<'de, D: Deserializer<'de>>(
+    deserializer: D,
+) -> Result<BTreeMap<String, BTreeMap<String, SampleSize>>, D::Error> {
+    let samples = BTreeMap::<String, Option<_>>::deserialize(deserializer)?;
+    Ok(samples
+        .into_iter()
+        .filter_map(|(window, sizes)| Some((window, sizes?)))
+        .collect())
 }
 
 /// A rank floor stats can be filtered to.
