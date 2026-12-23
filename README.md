@@ -175,7 +175,7 @@ request.
 
 Every request carries a `User-Agent` naming this crate, its version and its
 repository, for example
-`smitebrain-api/1.0.0 (+https://github.com/Dat-Boi-Joe/smitebrain-api-rust)`,
+`smitebrain-api/1.0.1 (+https://github.com/Dat-Boi-Joe/smitebrain-api-rust)`,
 so the API operators can tell who is calling. Append your own application's
 name so it can be told apart from other users of the crate:
 

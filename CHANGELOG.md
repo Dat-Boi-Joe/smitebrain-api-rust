@@ -4,7 +4,7 @@ All notable changes to this crate are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the crate follows
 [Semantic Versioning](https://semver.org).
 
-## [Unreleased]
+## [1.0.1] - 2026-12-22
 
 ### Fixed
 
@@ -38,4 +38,5 @@ OpenAPI document (version 1.0.0-beta).
 - A custom `reqwest::Client` and a `User-Agent` suffix for the caller's
   application.
 
+[1.0.1]: https://github.com/Dat-Boi-Joe/smitebrain-api-rust/releases/tag/v1.0.1
 [1.0.0]: https://github.com/Dat-Boi-Joe/smitebrain-api-rust/releases/tag/v1.0.0
